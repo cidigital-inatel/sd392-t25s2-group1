@@ -1,8 +1,9 @@
 # Aplicação CNN MNIST na ZCU102
 
-A aplicação permite desenhar um dígito no navegador e classificá-lo na CNN da
-FPGA. O Linux da ZCU102 recebe a imagem, envia os pixels pelo AXI DMA e devolve
-a classe prevista à página web. O desenvolvimento da aplicação e da integração
+A aplicação permite desenhar um dígito no navegador e comparar a classe e o
+tempo de inferência na CPU e na FPGA da ZCU102. O Linux executa a CNN em
+Python na CPU e envia os mesmos pixels à CNN em RTL pelo AXI DMA. O
+desenvolvimento da aplicação e da integração
 para a ZCU102 é conduzido por Hyago Vieira Lemes Barbosa Silva, no G1-CIDigital.
 
 ## Estado da entrega
@@ -13,7 +14,7 @@ para a ZCU102 é conduzido por Hyago Vieira Lemes Barbosa Silva, no G1-CIDigital
 | Síntese, implementação, roteamento e bitstream no Vivado 2024.2 | Concluídos em 17/11/2026 |
 | Timing após roteamento a 100 MHz | WNS +3,350 ns; WHS +0,011 ns |
 | DRC após roteamento | Sem erros ou black boxes; avisos preservados nos relatórios |
-| Testes locais de protocolo, imagens, HTTP e instalador | Oito testes passaram |
+| Testes locais de protocolo, imagens, comparação CPU/FPGA e instalador | Dez testes passaram, com a interface do hardware simulada nos testes HTTP |
 | Compilação do módulo para verificar a API Linux | Passou com headers Linux 6.8 em x86_64 |
 | Compilação desta integração no PetaLinux 2024.2 | Pendente na máquina da equipe |
 | Boot, DMA e classificação na ZCU102 física | Pendentes; placa indisponível durante a preparação |
@@ -24,25 +25,29 @@ módulo para o kernel ARM64. A simulação cobre duas imagens conhecidas.
 ## Como foi construída
 
 ```text
-Navegador no PC → HTTP → Python no Linux da ZCU102 → /dev/cnn_mnist
-    → AXI DMA → FIFO → CNN na PL → FIFO → AXI DMA → Linux → navegador
+Navegador no PC → HTTP → preparo da imagem no Linux da ZCU102
+    ├─ CPU → CNN em Python → classe e tempo
+    └─ FPGA → /dev/cnn_mnist → AXI DMA → CNN em RTL → classe e tempo
 ```
 
-- `app/index.html`: área de desenho e resultado, sem bibliotecas externas.
+- `app/index.html` mostra a área de desenho, a classe e o tempo de cada execução.
 - `app/web.py`: servidor HTTP da biblioteca padrão do Python. Pillow converte
   o desenho para escala de cinza, recorta, redimensiona para caber em 20 × 20 e
   centraliza numa imagem de 28 × 28. O fundo é preto e o traço é claro.
-- `app/infer.py`: envia 784 bytes ao dispositivo usando `ioctl` e recebe a
-  classe de 0 a 9. Não apresenta probabilidade nem executa a CNN na CPU.
+- `app/cpu_cnn.py` executa a CNN em Python com a aritmética de ponto fixo e os
+  mesmos 16 arquivos de pesos e vieses `.mem` da CNN em RTL. Os pesos são
+  carregados uma vez ao iniciar o servidor.
+- `app/infer.py` envia 784 bytes ao dispositivo usando `ioctl` e recebe a
+  classe de 0 a 9.
 - `driver/cnn_mnist_dma.c`: módulo Linux que cria `/dev/cnn_mnist`, aloca
   buffers com a API DMA do kernel, controla o DMA, serializa as requisições e
   trata timeout. Arma a recepção de um byte antes de enviar os 784 pixels.
 - `petalinux/`: receitas Yocto, configuração do kernel, ajuste do device tree
   e inicialização do servidor por systemd ou SysV.
 
-PYNQ, Flask e PyTorch não são necessários na placa para esta aplicação. O
-treinamento continua no notebook da frente de aplicação. Os pesos `.mem` são
-incorporados ao bitstream pelo Vivado; a página web não carrega o modelo `.pt`.
+Na placa, a aplicação usa Python e Pillow. O treinamento em PyTorch continua
+no notebook. O Vivado incorpora os pesos `.mem` ao bitstream, e o instalador
+copia esses mesmos arquivos para a aplicação no Linux.
 
 ## O que foi acrescentado ao hardware
 
@@ -231,8 +236,16 @@ python3 /usr/share/cnn-mnist/web.py --port 8080
 ```
 
 No navegador do PC, abra `http://IP_DA_PLACA:8080`, desenhe um dígito e clique em
-**Classificar na FPGA**. Descubra o IP com `ip -4 addr show` na placa. Pare o
-servidor em primeiro plano com `Ctrl+C`.
+**Comparar inferências**. Descubra o IP com `ip -4 addr show` na placa. A tela
+mostra a classe e o tempo em milissegundos para cada execução e indica se as
+classes coincidem. Pare o servidor em primeiro plano com `Ctrl+C`.
+
+Os tempos começam depois que a imagem foi preparada em 28 × 28. O tempo da
+CPU mede a execução da CNN em Python no Linux da ZCU102. O tempo da FPGA
+mede a chamada pelo dispositivo Linux até receber a classe e inclui o driver,
+o DMA e o processamento em RTL. Ambos são tempos por desenho medidos no
+servidor. Se o dispositivo da FPGA estiver indisponível, a página exibe o
+diagnóstico junto com o resultado da CPU.
 
 Para iniciar como serviço, use uma das opções abaixo, conforme a imagem:
 
@@ -256,7 +269,7 @@ inferência antes da web. Use apenas uma forma de iniciar o servidor por vez.
 | Timeout | Confira clock/reset, bitstream carregado e status do DMA em `dmesg` |
 | Acesso negado ao dispositivo | Execute como root; o dispositivo usa permissões `0660` |
 | Página indisponível | Confira servidor ativo, endereço Ethernet e porta 8080 |
-| Página abre, mas classificar falha | Execute primeiro `cnn-mnist-test --self-test`; a página pode abrir sem hardware |
+| A página só mostra o resultado da CPU | Confira a mensagem da FPGA e execute `cnn-mnist-test --self-test` |
 
 O endpoint `/health` informa a presença do dispositivo, mas não substitui uma
 inferência. QEMU pode testar o Linux, mas não executa esta CNN na PL.
@@ -266,6 +279,17 @@ inferência. QEMU pode testar o Linux, mas não executa esta CNN na PL.
 Para mudar a página ou o Python, edite `dev/sw/v0/cnn_mnist/`, execute novamente
 o instalador e recompile o PetaLinux. Mudanças na página ou no Python reaproveitam
 o mesmo XSA. Mudanças no RTL, nos pesos ou nas interfaces da PL exigem novo XSA.
+
+Para experimentar a tela e a inferência da CPU no PC, execute na raiz do
+repositório com Python e Pillow disponíveis:
+
+```bash
+python3 dev/sw/v0/cnn_mnist/app/web.py --host 127.0.0.1 \
+  --weights dev/hw/v0/src/rtl/cnn_mnist
+```
+
+Abra `http://127.0.0.1:8080`. Essa prévia mede a CPU do PC. O comparativo na
+ZCU102 requer a aplicação atualizada na imagem PetaLinux e a FPGA disponível.
 
 Para simular a CNN no Vivado, execute na raiz do repositório:
 
@@ -305,7 +329,7 @@ python3 -m venv /tmp/cnn-tests
 | Gerar Linux | Versão do PetaLinux, log do build e SHA-256 da imagem WIC usada |
 | Dar boot | Revisão da ZCU102, trecho da serial até o login e saída de `uname -r` |
 | Testar DMA e CNN | Saída de `ls -l /dev/cnn_mnist` e `cnn-mnist-test --self-test` com `PASS` e classes `1, 3, 1, 3` |
-| Testar a web | Imagem desenhada e classe exibida após clicar em **Classificar na FPGA** |
+| Testar a web | Imagem desenhada, classes e tempos da CPU e da FPGA após **Comparar inferências** |
 
 A validação na placa fica concluída após registrar esses resultados. Para
 medir acurácia, use uma avaliação maior com imagens rotuladas.

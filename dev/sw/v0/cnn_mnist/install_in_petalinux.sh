@@ -7,6 +7,7 @@ if [[ $# != 1 ]]; then
 fi
 project_dir=$(realpath "$1")
 source_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+weights_dir="$source_dir/../../../hw/v0/src/rtl/cnn_mnist"
 meta_dir="$project_dir/project-spec/meta-user"
 if [[ ! -f "$project_dir/project-spec/configs/config" || ! -d "$meta_dir" ]]; then
     echo "Projeto PetaLinux nao encontrado em $project_dir" >&2
@@ -21,13 +22,15 @@ fi
 module_dir="$meta_dir/recipes-modules/cnn-mnist-dma"
 app_dir="$meta_dir/recipes-apps/cnn-mnist-app"
 kernel_dir="$meta_dir/recipes-kernel/linux"
-mkdir -p "$module_dir/files" "$app_dir/files/vectors" "$kernel_dir/linux-xlnx" "$meta_dir/conf"
+mkdir -p "$module_dir/files" "$app_dir/files/vectors" "$app_dir/files/weights" \
+    "$kernel_dir/linux-xlnx" "$meta_dir/conf"
 cp "$source_dir/petalinux/cnn-mnist-dma_1.0.bb" "$module_dir/"
 cp "$source_dir/driver/Makefile" "$source_dir/driver/cnn_mnist_dma.c" \
    "$source_dir/driver/cnn_mnist_ioctl.h" "$source_dir/driver/COPYING" "$module_dir/files/"
 cp "$source_dir/petalinux/cnn-mnist-app_1.0.bb" "$app_dir/"
-cp "$source_dir/app/infer.py" "$source_dir/app/web.py" "$source_dir/app/index.html" \
+cp "$source_dir/app/infer.py" "$source_dir/app/cpu_cnn.py" "$source_dir/app/web.py" "$source_dir/app/index.html" \
    "$source_dir/app/COPYING" "$app_dir/files/"
+cp "$weights_dir"/*.mem "$app_dir/files/weights/"
 cp "$source_dir/app/vectors/1_0.bin" "$source_dir/app/vectors/3_0.bin" "$app_dir/files/vectors/"
 cp "$source_dir/petalinux/cnn-mnist-test" "$source_dir/petalinux/cnn-mnist-web.service" \
    "$source_dir/petalinux/cnn-mnist-web.init" "$source_dir/petalinux/99-cnn-mnist.rules" "$app_dir/files/"

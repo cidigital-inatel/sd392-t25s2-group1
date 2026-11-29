@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Small board-local HTTP application. Inference always uses the RTL device."""
+"""Compare CPU and FPGA inference on the ZCU102."""
 import argparse
 import base64
 import binascii
@@ -7,7 +7,9 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import io
 import json
 from pathlib import Path
+from time import perf_counter_ns
 
+from cpu_cnn import CpuCnn
 from infer import infer
 
 MAX_BODY = 128 * 1024
@@ -41,7 +43,13 @@ def prepare_drawing(data_url):
         return centered.tobytes()
 
 
-def make_handler(device):
+def measure(predict, *args):
+    started = perf_counter_ns()
+    prediction = predict(*args)
+    return {"prediction": prediction, "elapsed_ms": (perf_counter_ns() - started) / 1_000_000}
+
+
+def make_handler(device, cpu_predict):
     class Handler(BaseHTTPRequestHandler):
         def json_reply(self, status, data):
             payload = json.dumps(data, ensure_ascii=False).encode()
@@ -88,12 +96,20 @@ def make_handler(device):
                     pixels = bytes(pixels)
                 else:
                     pixels = prepare_drawing(request.get("image"))
-                prediction = infer(pixels, device)
-                self.json_reply(200, {"prediction": prediction, "backend": "RTL"})
             except (ValueError, binascii.Error, KeyError) as error:
                 self.json_reply(400, {"error": str(error)})
+                return
+
+            cpu = measure(cpu_predict, pixels)
+            try:
+                fpga = measure(infer, pixels, device)
             except (OSError, RuntimeError) as error:
-                self.json_reply(503, {"error": f"Inferencia indisponivel: {error}"})
+                self.json_reply(503, {"cpu": cpu, "fpga": None,
+                                      "error": f"FPGA indisponível: {error}"})
+                return
+
+            self.json_reply(200, {"cpu": cpu, "fpga": fpga,
+                                  "prediction": fpga["prediction"], "backend": "RTL"})
 
     return Handler
 
@@ -103,8 +119,14 @@ def main():
     parser.add_argument("--host", default="0.0.0.0")
     parser.add_argument("--port", type=int, default=8080)
     parser.add_argument("--device", default="/dev/cnn_mnist")
+    parser.add_argument("--weights", type=Path, default=Path(__file__).with_name("weights"),
+                        help="Diretório com os arquivos .mem usados pela FPGA")
     args = parser.parse_args()
-    server = ThreadingHTTPServer((args.host, args.port), make_handler(args.device))
+    try:
+        cpu = CpuCnn(args.weights)
+    except (OSError, ValueError) as error:
+        parser.error(f"Falha ao carregar os pesos da CPU: {error}")
+    server = ThreadingHTTPServer((args.host, args.port), make_handler(args.device, cpu.predict))
     print(f"CNN MNIST: http://{args.host}:{args.port}, dispositivo {args.device}", flush=True)
     try:
         server.serve_forever()

@@ -1,5 +1,5 @@
 import base64
-from http.client import HTTPConnection
+from http.client import HTTPResponse
 import io
 import json
 from pathlib import Path
@@ -7,9 +7,8 @@ import struct
 import subprocess
 import sys
 import tempfile
-import threading
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from PIL import Image, ImageDraw
 
@@ -17,6 +16,9 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "app"))
 import infer
 import web
+from cpu_cnn import CpuCnn
+
+WEIGHTS = ROOT.parents[2] / "hw/v0/src/rtl/cnn_mnist"
 
 
 class InterfaceTests(unittest.TestCase):
@@ -57,6 +59,10 @@ class InterfaceTests(unittest.TestCase):
 
 
 class WebTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.cpu = CpuCnn(WEIGHTS)
+
     @staticmethod
     def png(image):
         buffer = io.BytesIO()
@@ -79,25 +85,56 @@ class WebTests(unittest.TestCase):
         self.assertLess(abs(cx - 13.5), 0.6)
         self.assertLess(abs(cy - 13.5), 0.6)
 
+    def request_prediction(self, payload):
+        body = json.dumps(payload).encode()
+        headers = (f"POST /api/predict HTTP/1.1\r\nHost: localhost\r\n"
+                   f"Content-Length: {len(body)}\r\nConnection: close\r\n\r\n").encode()
+        connection = Mock()
+        connection.makefile.return_value = io.BytesIO(headers + body)
+        response_buffer = io.BytesIO()
+        connection.sendall.side_effect = response_buffer.write
+        web.make_handler("/missing-cnn-device", self.cpu.predict)(connection, ("127.0.0.1", 0), None)
+        response_source = Mock()
+        response_source.makefile.return_value = io.BytesIO(response_buffer.getvalue())
+        response = HTTPResponse(response_source)
+        response.begin()
+        return response.status, json.loads(response.read())
+
+    def test_cpu_matches_known_rtl_vectors(self):
+        for name, expected in (("1_0", 1), ("3_0", 3)):
+            with self.subTest(vector=name):
+                self.assertEqual(self.cpu.predict((ROOT / f"app/vectors/{name}.bin").read_bytes()),
+                                 expected)
+
+    def test_http_measures_both_backends_on_the_same_image(self):
+        drawing = Image.new("L", (280, 280))
+        ImageDraw.Draw(drawing).line((75, 35, 75, 245), fill=255, width=20)
+        with (patch.object(self.cpu, "predict", wraps=self.cpu.predict) as cpu,
+              patch("web.infer", return_value=8) as fpga,
+              patch("web.perf_counter_ns", side_effect=[1000, 2_001_000, 3_000_000, 3_250_000])):
+            status, data = self.request_prediction({"image": self.png(drawing)})
+        self.assertEqual(status, 200)
+        cpu_pixels = cpu.call_args.args[0]
+        fpga.assert_called_once_with(cpu_pixels, "/missing-cnn-device")
+        self.assertEqual(len(cpu_pixels), 784)
+        self.assertEqual(data["cpu"], {"prediction": self.cpu.predict(cpu_pixels), "elapsed_ms": 2.0})
+        self.assertEqual(data["fpga"], {"prediction": 8, "elapsed_ms": 0.25})
+        self.assertEqual(data["prediction"], 8)
+        self.assertEqual(data["backend"], "RTL")
+
     def test_http_reports_unavailable_hardware_and_validates_input(self):
-        server = web.ThreadingHTTPServer(("127.0.0.1", 0), web.make_handler("/missing-cnn-device"))
-        thread = threading.Thread(target=server.serve_forever, daemon=True)
-        thread.start()
-        try:
-            client = HTTPConnection("127.0.0.1", server.server_port, timeout=5)
-            client.request("POST", "/api/predict", json.dumps({"pixels": [0] * 784}), {"Content-Type": "application/json"})
-            response = client.getresponse()
-            self.assertEqual(response.status, 503)
-            self.assertIn("error", json.loads(response.read()))
-            client.request("POST", "/api/predict", json.dumps({"pixels": [False] * 784}))
-            response = client.getresponse()
-            self.assertEqual(response.status, 400)
-            response.read()
-            client.close()
-        finally:
-            server.shutdown()
-            server.server_close()
-            thread.join(timeout=5)
+        pixels = (ROOT / "app/vectors/3_0.bin").read_bytes()
+        status, data = self.request_prediction({"pixels": list(pixels)})
+        self.assertEqual(status, 503)
+        self.assertEqual(data["cpu"]["prediction"], 3)
+        self.assertGreaterEqual(data["cpu"]["elapsed_ms"], 0)
+        self.assertIsNone(data["fpga"])
+        self.assertIn("error", data)
+
+        status, data = self.request_prediction({"pixels": [False] * 784})
+        self.assertEqual(status, 400)
+        self.assertIn("error", data)
+        self.assertNotIn("cpu", data)
 
 
 class InstallTests(unittest.TestCase):
@@ -118,8 +155,12 @@ class InstallTests(unittest.TestCase):
             self.assertEqual((meta / "conf/petalinuxbsp.conf").read_text().count("IMAGE_INSTALL:append"), 1)
             self.assertEqual((meta / "conf/petalinuxbsp.conf").read_text().count('BB_NUMBER_THREADS = "1"'), 1)
             self.assertEqual((meta / "conf/petalinuxbsp.conf").read_text().count('PARALLEL_MAKE = "-j 1"'), 1)
-            self.assertTrue((meta / "recipes-apps/cnn-mnist-app/files/vectors/1_0.bin").is_file())
-            self.assertTrue((meta / "recipes-apps/cnn-mnist-app/files/cnn-mnist-web.init").is_file())
+            app = meta / "recipes-apps/cnn-mnist-app/files"
+            self.assertTrue((app / "vectors/1_0.bin").is_file())
+            self.assertTrue((app / "cnn-mnist-web.init").is_file())
+            self.assertTrue((app / "cpu_cnn.py").is_file())
+            self.assertEqual(len(list((app / "weights").glob("*.mem"))), 16)
+            self.assertEqual(CpuCnn(app / "weights").predict((app / "vectors/1_0.bin").read_bytes()), 1)
 
 
 if __name__ == "__main__":

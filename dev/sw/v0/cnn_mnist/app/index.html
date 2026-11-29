@@ -10,38 +10,92 @@
   h1 { font-size:2rem; margin-bottom:8px; }
   p { color:#b7c4cf; line-height:1.6; }
   canvas { display:block; background:#000; border:1px solid #577080; border-radius:12px;
-    width:280px; height:280px; touch-action:none; margin:24px 0; }
+    width:min(280px,100%); height:auto; touch-action:none; margin:24px 0; }
   button { font:inherit; padding:12px 20px; border:0; border-radius:8px; cursor:pointer; }
   #predict { background:#81d4c7; color:#102520; margin-right:8px; }
   button:disabled { opacity:.5; cursor:wait; }
-  output { display:block; margin-top:24px; font-size:1.25rem; min-height:3em; }
+  output { display:block; margin:24px 0 12px; min-height:1.5em; }
+  .results { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(180px,100%),1fr)); gap:12px; }
+  .result { padding:14px 16px; border:1px solid #3f5867; border-radius:12px; background:#18252f; }
+  .result h2 { margin:0 0 8px; font-size:1rem; }
+  .result strong { font-size:1.25rem; }
+  .result p { margin:4px 0 0; font-variant-numeric:tabular-nums; }
+  .timing-note { font-size:.875rem; }
 </style>
 <main>
   <small>CI DIGITAL · ZCU102</small>
   <h1>Reconhecimento de dígitos</h1>
-  <p>Desenhe um número de 0 a 9. A imagem será enviada à CNN na FPGA.</p>
+  <p>Desenhe um dígito para comparar as classes e os tempos na CPU e na FPGA.</p>
   <canvas id="drawing" width="280" height="280" aria-label="Área para desenhar o dígito"></canvas>
-  <button id="predict">Classificar na FPGA</button><button id="clear">Limpar</button>
+  <button id="predict">Comparar inferências</button><button id="clear">Limpar</button>
   <output id="result" aria-live="polite">Aguardando um desenho.</output>
+  <section class="results" aria-label="Resultados da inferência" aria-live="polite">
+    <div class="result">
+      <h2>CPU · Python</h2>
+      <strong id="cpu-class">—</strong>
+      <p id="cpu-time">—</p>
+    </div>
+    <div class="result">
+      <h2>FPGA · RTL</h2>
+      <strong id="fpga-class">—</strong>
+      <p id="fpga-time">—</p>
+    </div>
+  </section>
+  <p class="timing-note">A medição da FPGA inclui driver e DMA. Os tempos começam com a imagem já preparada.</p>
 </main>
 <script>
   const canvas = document.querySelector('canvas'), ctx = canvas.getContext('2d');
   const result = document.querySelector('output'), button = document.querySelector('#predict');
+  const clearButton = document.querySelector('#clear');
+  const milliseconds = new Intl.NumberFormat('pt-BR', {
+    minimumFractionDigits: 3,
+    maximumFractionDigits: 3
+  });
   let drawing = false;
-  function clear() { ctx.fillStyle='#000'; ctx.fillRect(0,0,280,280); result.textContent='Aguardando um desenho.'; }
+
+  function show(backend, timing) {
+    document.querySelector('#' + backend + '-class').textContent =
+      timing ? 'Classe ' + timing.prediction : '—';
+    document.querySelector('#' + backend + '-time').textContent =
+      timing ? milliseconds.format(timing.elapsed_ms) + ' ms' : '—';
+  }
+
+  function resetResults(message) {
+    show('cpu', null);
+    show('fpga', null);
+    result.textContent = message;
+  }
+
+  function clear() {
+    ctx.fillStyle = '#000';
+    ctx.fillRect(0, 0, 280, 280);
+    resetResults('Aguardando um desenho.');
+  }
   function point(e) { const r=canvas.getBoundingClientRect(); return [(e.clientX-r.left)*280/r.width,(e.clientY-r.top)*280/r.height]; }
-  canvas.onpointerdown=e=>{ drawing=true; canvas.setPointerCapture(e.pointerId); ctx.beginPath(); ctx.moveTo(...point(e)); };
+  canvas.onpointerdown=e=>{
+    if (button.disabled) return;
+    drawing=true; canvas.setPointerCapture(e.pointerId); ctx.beginPath(); ctx.moveTo(...point(e));
+  };
   canvas.onpointermove=e=>{ if(!drawing)return; ctx.lineWidth=20; ctx.lineCap='round'; ctx.lineJoin='round'; ctx.strokeStyle='#fff'; ctx.lineTo(...point(e)); ctx.stroke(); };
   canvas.onpointerup=canvas.onpointercancel=()=>drawing=false;
-  document.querySelector('#clear').onclick=clear;
+  clearButton.onclick=clear;
   button.onclick=async()=>{
-    button.disabled=true; result.textContent='Executando na FPGA…';
+    button.disabled = clearButton.disabled = true;
+    resetResults('Medindo as inferências…');
     try {
       const response=await fetch('/api/predict',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({image:canvas.toDataURL('image/png')})});
-      const data=await response.json(); if(!response.ok)throw Error(data.error);
-      result.textContent='Classe prevista pela FPGA: '+data.prediction;
+      const data = await response.json();
+      show('cpu', data.cpu);
+      show('fpga', data.fpga);
+      if (!response.ok) {
+        if (data.cpu) document.querySelector('#fpga-class').textContent = 'Indisponível';
+        throw Error(data.error);
+      }
+      result.textContent = data.cpu.prediction === data.fpga.prediction
+        ? 'As classes coincidem.'
+        : 'As classes diferem para este desenho.';
     } catch(e) { result.textContent=e.message; }
-    finally { button.disabled=false; }
+    finally { button.disabled = clearButton.disabled = false; }
   };
   clear();
 </script>
