@@ -5,7 +5,6 @@
 set hw_dir [file normalize [file join [file dirname [info script]] .. ..]]
 set repo_dir [file normalize [file join $hw_dir .. .. ..]]
 set source_xpr [file join $hw_dir vivado ai_fpga.xpr]
-set led_xdc [file join $hw_dir src constrs zcu102_leds.xdc]
 if {[llength $argv] == 1} {
     set run_dir [file normalize [lindex $argv 0]]
     set resume 1
@@ -18,9 +17,7 @@ if {[llength $argv] == 1} {
 }
 set report_dir [file join $run_dir reports]
 
-foreach required [list $source_xpr $led_xdc] {
-    if {![file exists $required]} { error "Arquivo ausente: $required" }
-}
+if {!$resume && ![file exists $source_xpr]} { error "Arquivo ausente: $source_xpr" }
 file mkdir $report_dir
 
 if {!$resume} {
@@ -43,7 +40,7 @@ validate_bd_design -force
 save_bd_design
 generate_target all $bd
 
-# Use a wrapper regenerated from the current BD, instead of an imported snapshot.
+# Generate the wrapper from the current Block Design on each run.
 set wrapper_files [make_wrapper -files $bd -top]
 if {[llength $wrapper_files] != 1} {
     error "Esperado um HDL wrapper gerado para mpsoc_preset.bd."
@@ -54,9 +51,6 @@ if {[llength $previous_wrappers]} {
 }
 add_files -fileset sources_1 -norecurse $wrapper_files
 set_property top mpsoc_preset_wrapper [get_filesets sources_1]
-if {![llength [get_files -quiet -all *zcu102_leds.xdc]]} {
-    add_files -fileset constrs_1 -norecurse $led_xdc
-}
 update_compile_order -fileset sources_1
 
 if {![llength [get_files -quiet -all *zcu102_cnn_mnist_axis.v]]} {
@@ -76,7 +70,7 @@ puts "SYNTH_PROJECT=[file join $run_dir cnn.xpr]"
 puts "REPORT_DIR=$report_dir"
 report_ip_status -file [file join $report_dir ip_status.rpt]
 
-# A fresh checkout may still refer to a checkpoint from a previous machine.
+# A resumed build may refer to a checkpoint that has been removed.
 set synth_run [get_runs synth_1]
 set incremental_checkpoint [get_property INCREMENTAL_CHECKPOINT $synth_run]
 if {$incremental_checkpoint ne "" && ![file exists $incremental_checkpoint]} {

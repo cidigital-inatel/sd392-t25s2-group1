@@ -128,6 +128,10 @@ pip install torch torchvision numpy matplotlib pillow jupyter
 
 Na raiz do repositório, abra `dev/application/v0/training-cnn.ipynb` no Jupyter.
 
+A imagem `test/train_0.bmp` é usada pelo notebook. As imagens
+`test/train_3.bmp` e `test/train_7.bmp` correspondem aos vetores usados
+na [simulação da CNN](../../hw/v0/src/rtl/cnn_mnist/README.md#simulação).
+
 ## O que significa Q1.7?
 
 O PyTorch normalmente representa cada peso com 32 bits em ponto flutuante. No hardware, este projeto aproxima os parâmetros por números assinados de 8 bits em ponto fixo.

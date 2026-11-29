@@ -6,7 +6,7 @@ Adaptação da CNN MNIST para a ZCU102, do fluxo AXI4-Stream e dos pesos do mode
 
 A implementação de 17/11/2026 concluiu roteamento e bitstream, sem black boxes ou erros de DRC, com WNS de +3,350 ns e WHS de +0,011 ns a 100 MHz. O [XSA para PetaLinux 2024.2](releases/zcu102_cnn_mnist.xsa) inclui o bitstream da PL. O [manifesto](releases/manifest.json), os [checksums](releases/SHA256SUMS) e os [relatórios após roteamento](releases/reports/) acompanham o XSA. O [guia da aplicação web](../../sw/v0/cnn_mnist/README.md) descreve as alterações de hardware e os comandos de integração, boot e teste. O teste físico na ZCU102 está pendente.
 
-O [top AXI4-Stream e o guia de integração](src/rtl/cnn_mnist/README.md) descrevem as conexões com os FIFOs do Block Design, os pesos do modelo, a simulação e a geração do XSA. O módulo `zcu102_cnn_mnist_axis` já consta no `mpsoc_preset.bd` atual; o Tcl de conexão serve para reconstruir essa integração em um projeto ainda não conectado.
+O [guia da CNN AXI4-Stream](src/rtl/cnn_mnist/README.md) descreve as conexões com os FIFOs do Block Design, os pesos do modelo, a simulação e a geração do XSA. O módulo `zcu102_cnn_mnist_axis` já está conectado no `mpsoc_preset.bd`.
 
 ## Modelo e fluxo de dados
 
@@ -76,7 +76,7 @@ A figura é conceitual. Nomes de portas PS e interconexões efetivas devem ser c
 
 ## Síntese na ZCU102
 
-O projeto usa a ZCU102 (`xczu9eg-ffvb1156-2-e`) e o clock `pl_clk0` do Zynq UltraScale+ MPSoC, configurado no Block Design para aproximadamente 99,99 MHz. A restrição de clock vem do IP do PS. O BD atual não expõe portas externas de LEDs. Por isso, as restrições em [zcu102_leds.xdc](src/constrs/zcu102_leds.xdc) estão comentadas; o arquivo conserva o mapeamento dos oito LEDs com `LVCMOS33`, conforme a tabela 3-33 do [guia UG1182 da AMD](https://docs.amd.com/api/khub/documents/rt6tROKcAceWoROXFPMY5w/content). Reative essas linhas apenas se restaurar `led_8bits_tri_o[7:0]` no BD e regenerar seu wrapper. Não adicione outro `create_clock` sobre `pl_clk0` no projeto completo.
+O projeto usa a ZCU102 (`xczu9eg-ffvb1156-2-e`) e o clock `pl_clk0` do Zynq UltraScale+ MPSoC, configurado no Block Design para aproximadamente 100 MHz. A restrição de `pl_clk0` vem do IP do PS.
 
 Com o Vivado 2024.2 instalado em `C:\Xilinx\Vivado\2024.2`, execute na raiz do repositório, em PowerShell:
 
@@ -84,13 +84,11 @@ Com o Vivado 2024.2 instalado em `C:\Xilinx\Vivado\2024.2`, execute na raiz do r
 & 'C:\Xilinx\Vivado\2024.2\bin\vivado.bat' -mode batch -source dev/hw/v0/src/tcl/synth_zcu102_cnn_mnist.tcl -log dev/hw/v0/build/cnn_synth.log -journal dev/hw/v0/build/cnn_synth.jou
 ```
 
-O [script de síntese](src/tcl/synth_zcu102_cnn_mnist.tcl) abre uma cópia datada em `.synth/` para preservar `dev/hw/v0/vivado/ai_fpga.xpr`. Ele adiciona o XDC à cópia, valida o Block Design, confere o top e os 16 arquivos `.mem` da CNN, gera os produtos dos IPs e regenera o HDL wrapper a partir do BD antes de iniciar `synth_1`. Isso evita usar um wrapper importado com portas antigas. Se terminar, grava em `reports/` os relatórios de utilização, timing, `check_timing`, DRC, metodologia e estado dos IPs. Abra o `cnn.xpr` da cópia para continuar com implementação, bitstream e exportação do XSA. Leia principalmente a utilização de LUT, FF, BRAM e DSP, o WNS e os caminhos não restringidos. Síntese com WNS positivo ainda não comprova fechamento de timing após placement e routing; execute a implementação e confira o relatório final antes do bitstream e do XSA.
+O [script de síntese](src/tcl/synth_zcu102_cnn_mnist.tcl) abre uma cópia datada em `.synth/` para preservar `dev/hw/v0/vivado/ai_fpga.xpr`. Ele valida o Block Design, confere o top e os 16 arquivos `.mem` da CNN, gera os produtos dos IPs e cria o HDL wrapper a partir do BD antes de iniciar `synth_1`. Ao terminar, grava em `reports/` os relatórios de utilização, timing, `check_timing`, DRC, metodologia e estado dos IPs. Abra o `cnn.xpr` da cópia para continuar com implementação, bitstream e exportação do XSA. Confira a utilização de LUT, FF, BRAM e DSP, o WNS e os caminhos sem restrição. Verifique o fechamento de timing após roteamento antes de gerar o bitstream e o XSA.
 
 ## Verificação e geração do XSA
 
 O [testbench AXI4-Stream](src/tb/cnn_mnist/zcu102_cnn_mnist_axis_tb.v) exercita pausas de entrada e bloqueio temporário da saída. Com dois exemplos do diretório `dev/application/v0/test`, a simulação Vivado 2024.2 retornou as mesmas classes que o modelo PyTorch: 1 e 3. Esse resultado valida esses casos, mas não mede acurácia geral, uso de recursos, timing ou funcionamento em placa.
-
-Como registro histórico, a verificação de 14 de outubro de 2026 concluiu a síntese no Vivado 2024.2 após regenerar o wrapper, sem portas de LEDs. Os relatórios daquela síntese indicaram 24.347 LUTs, 15.354 registradores e 176 DSPs, com WNS estimado de 5,242 ns e WHS de -0,096 ns a 100 MHz. Para a entrega atual, use os relatórios após roteamento em `releases/reports/` e o status informado no início deste documento.
 
 Para reproduzir o XSA com GPIO de reset, execute o [Tcl de implementação e exportação](src/tcl/finalize_zcu102_cnn_mnist.tcl) conforme o [guia de reprodução](../../sw/v0/cnn_mnist/README.md#reproduzir-e-editar-o-piloto). Antes de exportar o XSA, confira os 16 arquivos `.mem` em **Sources**, valide o Block Design, gere o HDL wrapper, execute síntese e implementação, inspecione os relatórios de utilização e timing, gere o bitstream e exporte o hardware incluindo esse bitstream. Registre no projeto a versão do Vivado, o dispositivo `xczu9eg-ffvb1156-2-e`, a frequência alvo, as restrições de clock, os relatórios relevantes e a versão dos pesos usada no teste. O [guia do bloco](src/rtl/cnn_mnist/README.md) traz o comando da simulação e a sequência de integração.
 

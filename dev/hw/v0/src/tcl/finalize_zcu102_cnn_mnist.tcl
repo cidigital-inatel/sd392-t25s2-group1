@@ -75,10 +75,6 @@ foreach mem $mem_files {
     if {![llength [get_files -quiet -all *[file tail $mem]]]} { add_files -norecurse $mem }
     set_property file_type {Memory File} [get_files -all *[file tail $mem]]
 }
-set led_xdc [file join $hw_dir src constrs zcu102_leds.xdc]
-if {![llength [get_files -quiet -all *zcu102_leds.xdc]]} {
-    add_files -fileset constrs_1 -norecurse $led_xdc
-}
 update_compile_order -fileset sources_1
 }
 set pre [file join $hw_dir src tcl limit_build_threads.tcl]

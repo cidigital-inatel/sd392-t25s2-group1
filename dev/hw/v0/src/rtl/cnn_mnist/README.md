@@ -24,17 +24,11 @@ Quadros curtos são descartados; quadros com mais de 784 bytes são drenados at�
 
 A CNN aceita apenas uma imagem por vez: `S_AXIS_TREADY` fica baixo durante a inferência e enquanto o resultado aguarda o FIFO de saída. `aresetn` deve ser o reset ativo baixo síncrono ao `aclk`. Depois do reset, é necessário reenviar a imagem inteira.
 
-## Adicionar e conectar no Vivado
+## Conexões no Vivado
 
-O `mpsoc_preset.bd` atual já contém `zcu102_cnn_mnist_axis_0` entre os FIFOs. Para reconstruir a conexão em uma cópia do projeto ainda sem esse bloco, abra `dev/hw/v0/vivado/ai_fpga.xpr` no Vivado e execute no **Tcl Console**:
-
-```tcl
-source [file normalize [file join [get_property DIRECTORY [current_project]] .. src tcl connect_zcu102_cnn_mnist_axis.tcl]]
-```
-
-O script adiciona os `.mem` da equipe ao projeto, reutiliza os `.v` já importados quando presentes, seleciona o módulo como Module Reference, conecta os dois FIFOs existentes e executa Validate/Save BD. Verifique em **Sources** que os 16 `.mem` constam como *Memory File* antes de gerar os produtos de saída. Ele foi escrito para `mpsoc_preset.bd` do `ai_fpga.xpr`; interrompe se as saídas dos FIFOs já estiverem conectadas. O Tcl deve ser executado na sessão do Vivado que já está aberta, para preservar as edições ainda não salvas na interface.
-
-As ligações são:
+O `mpsoc_preset.bd` de `dev/hw/v0/vivado/ai_fpga.xpr` contém
+`zcu102_cnn_mnist_axis_0` entre os FIFOs. Os 16 `.mem` estão registrados
+como arquivos de memória no projeto.
 
 ```text
 DMA/M_AXIS_MM2S -> axis_data_fifo_0/S_AXIS

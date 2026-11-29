@@ -69,14 +69,13 @@ O script `dev/hw/v0/src/tcl/finalize_zcu102_cnn_mnist.tcl` executa quatro etapas
 | Saída | Um byte com classe de 0 a 9 |
 | Memória DMA | Buffers abaixo de 2 GiB, conforme o mapa de DDR acessível pela PL |
 
-O device tree associa o DMA ao driver desta aplicação. Não use simultaneamente
-outro driver para controlar o mesmo DMA. O XSA anterior, exportado em 14/10/2026,
-não possui esse GPIO e foi substituído nesta entrega.
+O device tree associa o DMA ao driver desta aplicação. Mantenha este driver
+como o único controlador do DMA.
 
 ## O que fica no GitHub
 
 - [Aplicação de IA](../../../application/v0/README.md) com notebook, modelo, pesos e imagens de exemplo.
-- [Fontes do hardware](../../../hw/v0/README.md) com RTL, pesos usados no bitstream, testbench, Tcl, constraints e projeto Vivado.
+- [Fontes do hardware](../../../hw/v0/README.md) com RTL, pesos usados no bitstream, testbench, Tcl e projeto Vivado.
 - [XSA do piloto](../../../hw/v0/releases/zcu102_cnn_mnist.xsa), gerado em
   17/11/2026 com o Vivado 2024.2 para a ZCU102 (`xczu9eg-ffvb1156-2-e`).
   O arquivo contém o bitstream e os metadados de hardware. Os
