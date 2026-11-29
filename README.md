@@ -12,9 +12,15 @@
 
 Este repositório reúne o desenvolvimento de uma plataforma Edge-AI baseada na FPGA SoC ZCU102, integrando uma aplicação de referência em inteligência artificial, uma futura NPU parametrizável em RTL e software Linux embarcado. Como demonstração inicial, foi desenvolvida uma CNN em PyTorch para classificação do dataset MNIST, com 796 parâmetros treináveis e exportação dos pesos e vieses para 16 arquivos .mem em representação inteira de 8 bits.
 
-Atualmente, o modelo em ponto flutuante, o treinamento e a exportação dos parâmetros estão disponíveis. A implementação da NPU em RTL, a referência integral em ponto fixo, o software embarcado, a síntese, o bitstream e a validação na placa FPGA permanecem em desenvolvimento.
+O treinamento e a exportação dos parâmetros estão disponíveis. A CNN de demonstração possui RTL simulado, implementação roteada e XSA com bitstream gerado no Vivado 2024.2, além de software preparado para PetaLinux 2024.2. A compilação dessa imagem Linux e o teste físico na ZCU102 ainda estão pendentes. A NPU parametrizável permanece como uma frente de desenvolvimento separada.
 
-Documentação: [Aplicação de IA](/dev/application/README.md) | [Hardware e RTL](/dev/hw/README.md)
+### Piloto v0
+
+- [`dev/application/v0/`](dev/application/v0/README.md) reúne treinamento, modelo e exportação de pesos.
+- [`dev/hw/v0/`](dev/hw/v0/README.md) reúne RTL, testbench, projeto Vivado e scripts de síntese, implementação e exportação.
+- [`dev/sw/v0/`](dev/sw/v0/cnn_mnist/README.md) reúne a aplicação web, o driver, a integração Yocto e o passo a passo para gravar o SD e testar na ZCU102.
+
+Para integrar ao PetaLinux 2024.2, importe o [XSA do piloto](dev/hw/v0/releases/zcu102_cnn_mnist.xsa), que já contém o bitstream da ZCU102, e siga o [guia da placa](dev/sw/v0/cnn_mnist/README.md#1-gerar-a-imagem-no-pc-com-petalinux-20242). Os [checksums](dev/hw/v0/releases/SHA256SUMS) e [relatórios pós-roteamento](dev/hw/v0/releases/reports/) identificam o hardware usado nessa entrega.
 
 ## Componentes / Colaboradores
 

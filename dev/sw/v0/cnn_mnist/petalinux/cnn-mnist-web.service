@@ -1,0 +1,14 @@
+[Unit]
+Description=CNN MNIST on the ZCU102
+Requires=dev-cnn_mnist.device
+After=dev-cnn_mnist.device network.target
+
+[Service]
+Type=simple
+WorkingDirectory=/usr/share/cnn-mnist
+ExecStart=/usr/bin/python3 /usr/share/cnn-mnist/web.py --port 8080
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

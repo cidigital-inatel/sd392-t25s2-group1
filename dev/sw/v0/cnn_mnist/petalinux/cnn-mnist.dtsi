@@ -1,0 +1,13 @@
+/* Merge this include after the XSA-generated pl.dtsi. */
+&axi_dma_0 {
+    compatible = "cidigital,cnn-mnist-dma-1.0";
+    reset-gpios = <&cnn_reset_gpio 0 1>; /* GPIO_ACTIVE_LOW */
+    /delete-property/ dma-coherent;
+    status = "okay";
+};
+
+&cnn_reset_gpio {
+    gpio-controller;
+    #gpio-cells = <2>;
+    status = "okay";
+};

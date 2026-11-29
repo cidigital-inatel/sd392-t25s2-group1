@@ -1,107 +1,11 @@
 ![LogoCIDigital](./img/Logo_CIDigital.png)
 
-# Project Documentation
+# Documentação do piloto v0
 
-> Brief description of the project and its main purpose.
+| Área | Documentação |
+| --- | --- |
+| Aplicação | [Treinar a CNN e exportar pesos](../dev/application/v0/README.md) |
+| Hardware | [Simular o RTL, sintetizar e gerar o XSA](../dev/hw/v0/README.md) |
+| Software embarcado | [Integrar ao PetaLinux, gravar o SD e testar na ZCU102](../dev/sw/v0/cnn_mnist/README.md) |
 
----
-
-## 📑 Table of Contents
-
-- [Overview](#overview)
-- [Objectives](#objectives)
-- [Architecture](#architecture)
-- [Repository Structure](#repository-structure)
-- [Requirements](#requirements)
-- [Installation](#installation)
-- [Configuration](#configuration)
-- [Usage](#usage)
-- [Development](#development)
-- [Testing and Validation](#testing-and-validation)
-- [Hardware](#hardware)
-- [Software](#software)
-- [Documentation](#documentation)
-- [Known Issues](#known-issues)
-- [Roadmap](#roadmap)
-- [Contributors](#contributors)
-- [License](#license)
-
----
-
-## Overview
-
-### Description
-
-Provide a detailed description of the project, including its purpose, scope, and main functionalities.
-
-### Background
-
-Describe the motivation and context behind the project.
-
-### Status
-
-| Item | Status |
-|------|--------|
-| Development | ⚪ Not Started |
-| Hardware | ⚪ Not Started |
-| Software | ⚪ Not Started |
-| Application | ⚪ Not Started |
-| Documentation | ⚪ Not Started |
-
----
-
-## Objectives
-
-### Main Objective
-
-Describe the main objective of the project.
-
-### Specific Objectives
-
-- Objective 1
-- Objective 2
-- Objective 3
-- Objective 4
-
----
-## Repository file structure
-```
-project/
-├── dev/
-│   ├── application/
-│   ├── hw/
-│   |   ├── src/
-|   │   └── vivado/
-│   |
-│   └── sw/
-│
-├── doc/
-│   └── img/
-│
-├── README.md
-└── LICENSE
-```
-
----
-
-## Architecture
-
-Provide an overview of the system architecture.
-
-```text
-┌─────────────────────┐
-│      Application    │
-└──────────┬──────────┘
-           │
-┌──────────▼──────────┐
-│     Middleware      │
-└──────────┬──────────┘
-           │
-┌──────────▼──────────┐
-│   Embedded System   │
-└──────────┬──────────┘
-           │
-┌──────────▼──────────┐
-│      Hardware       │
-└─────────────────────┘
-```
+Para começar pela placa, use o [XSA da ZCU102](../dev/hw/v0/releases/zcu102_cnn_mnist.xsa) e o [guia de PetaLinux 2024.2](../dev/sw/v0/cnn_mnist/README.md#1-gerar-a-imagem-no-pc-com-petalinux-20242).

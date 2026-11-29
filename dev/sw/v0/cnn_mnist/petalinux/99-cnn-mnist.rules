@@ -1,0 +1,1 @@
+SUBSYSTEM=="misc", KERNEL=="cnn_mnist", TAG+="systemd"

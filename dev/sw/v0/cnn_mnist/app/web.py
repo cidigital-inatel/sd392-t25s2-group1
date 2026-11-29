@@ -1,0 +1,118 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Small board-local HTTP application. Inference always uses the RTL device."""
+import argparse
+import base64
+import binascii
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import io
+import json
+from pathlib import Path
+
+from infer import infer
+
+MAX_BODY = 128 * 1024
+
+
+def prepare_drawing(data_url):
+    from PIL import Image
+    if not isinstance(data_url, str) or not data_url.startswith("data:image/png;base64,"):
+        raise ValueError("Envie uma imagem PNG em base64.")
+    raw = base64.b64decode(data_url.split(",", 1)[1], validate=True)
+    with Image.open(io.BytesIO(raw)) as source:
+        if source.format != "PNG" or source.width > 1024 or source.height > 1024:
+            raise ValueError("Imagem PNG deve ter no maximo 1024x1024 pixels.")
+        image = source.convert("L")
+        bounds = image.point(lambda pixel: 255 if pixel >= 24 else 0).getbbox()
+        if bounds is None:
+            raise ValueError("Desenhe um digito antes de classificar.")
+        image = image.crop(bounds)
+        scale = 20 / max(image.size)
+        size = (max(1, round(image.width * scale)), max(1, round(image.height * scale)))
+        image = image.resize(size, Image.Resampling.LANCZOS)
+        canvas = Image.new("L", (28, 28))
+        canvas.paste(image, ((28 - size[0]) // 2, (28 - size[1]) // 2))
+        values = list(canvas.tobytes())
+        total = sum(values)
+        cx = sum((i % 28) * pixel for i, pixel in enumerate(values)) / total
+        cy = sum((i // 28) * pixel for i, pixel in enumerate(values)) / total
+        # Zero-fill translation; ImageChops.offset would wrap bright edge pixels.
+        centered = Image.new("L", (28, 28))
+        centered.paste(canvas, (round(13.5 - cx), round(13.5 - cy)))
+        return centered.tobytes()
+
+
+def make_handler(device):
+    class Handler(BaseHTTPRequestHandler):
+        def json_reply(self, status, data):
+            payload = json.dumps(data, ensure_ascii=False).encode()
+            self.send_response(status)
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Content-Length", str(len(payload)))
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(payload)
+
+        def do_GET(self):
+            if self.path == "/health":
+                self.json_reply(200, {"device_present": Path(device).exists(), "backend": "RTL"})
+            elif self.path == "/":
+                data = Path(__file__).with_name("index.html").read_bytes()
+                self.send_response(200)
+                self.send_header("Content-Type", "text/html; charset=utf-8")
+                self.send_header("Content-Length", str(len(data)))
+                self.end_headers()
+                self.wfile.write(data)
+            else:
+                self.json_reply(404, {"error": "Rota inexistente"})
+
+        def do_POST(self):
+            if self.path != "/api/predict":
+                self.json_reply(404, {"error": "Rota inexistente"})
+                return
+            try:
+                length = int(self.headers.get("Content-Length", "0"))
+                if not 0 < length <= MAX_BODY:
+                    self.json_reply(413, {"error": "Tamanho da requisicao invalido"})
+                    return
+                body = self.rfile.read(length)
+                if len(body) != length:
+                    raise ValueError("Requisicao incompleta")
+                request = json.loads(body)
+                if not isinstance(request, dict):
+                    raise ValueError("Envie um objeto JSON")
+                if "pixels" in request:
+                    pixels = request["pixels"]
+                    if (not isinstance(pixels, list) or len(pixels) != 784 or
+                        any(type(v) is not int or not 0 <= v <= 255 for v in pixels)):
+                        raise ValueError("pixels deve conter 784 inteiros entre 0 e 255")
+                    pixels = bytes(pixels)
+                else:
+                    pixels = prepare_drawing(request.get("image"))
+                prediction = infer(pixels, device)
+                self.json_reply(200, {"prediction": prediction, "backend": "RTL"})
+            except (ValueError, binascii.Error, KeyError) as error:
+                self.json_reply(400, {"error": str(error)})
+            except (OSError, RuntimeError) as error:
+                self.json_reply(503, {"error": f"Inferencia indisponivel: {error}"})
+
+    return Handler
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--host", default="0.0.0.0")
+    parser.add_argument("--port", type=int, default=8080)
+    parser.add_argument("--device", default="/dev/cnn_mnist")
+    args = parser.parse_args()
+    server = ThreadingHTTPServer((args.host, args.port), make_handler(args.device))
+    print(f"CNN MNIST: http://{args.host}:{args.port}, dispositivo {args.device}", flush=True)
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        server.server_close()
+
+
+if __name__ == "__main__":
+    main()
