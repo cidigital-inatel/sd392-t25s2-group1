@@ -24,7 +24,7 @@
 // start, done e u_start sao pulsos de 1 ciclo. start so e aceito em IDLE/ERROR.
 // -----------------------------------------------------------------------------
 module sched_disp #(
-    parameter [15:0] TIMEOUT_CYCLES = 16'd1000
+    parameter [15:0] TIMEOUT_CYCLES = 16'd16384  // maior trabalho da v1: 4096 ciclos so de entrada
 )(
     input  wire        clk,
     input  wire        rst_n,
@@ -184,8 +184,14 @@ module sched_disp #(
 
                 // ---- dispatcher: entrega (u_start da unidade escolhida = 1) ----
                 S_ISSUE: begin
-                    timer <= 16'd0;
-                    state <= S_WAIT_DONE;
+                    if (sel_ready) begin
+                        // ready confirmado no mesmo ciclo: u_start foi enviado
+                        timer <= 16'd0;
+                        state <= S_WAIT_DONE;
+                    end else begin
+                        // ready caiu depois do CHECK: nao despacha, volta a esperar
+                        state <= S_CHECK;
+                    end
                 end
 
                 // ---- dispatcher: espera a unidade escolhida terminar ----

@@ -8,7 +8,6 @@
 // -----------------------------------------------------------------------------
 module tb_sched_disp;
 
-    localparam [15:0] TIMEOUT = 16'd50;
     localparam CLK_PERIOD = 10;   // 100 MHz
 
     // Codigos de erro (iguais aos do DUT)
@@ -39,7 +38,7 @@ module tb_sched_disp;
     // Controles do ambiente de teste
     reg  [7:0]  fetch_gap = 8'd0;
     reg         fetch_stall = 1'b0;
-    reg  [7:0]  lat_load = 8'd3, lat_comp = 8'd3, lat_store = 8'd3;
+    reg  [15:0] lat_load = 16'd3, lat_comp = 16'd3, lat_store = 16'd3;
     reg  [1:0]  mode_load = 2'd0, mode_comp = 2'd0, mode_store = 2'd0;
     reg  [2:0]  ready_block = 3'b000;  // forca u_ready[i] = 0
     reg  [2:0]  inj_done = 3'b000;     // injeta done falso na unidade i
@@ -51,7 +50,8 @@ module tb_sched_disp;
     always #(CLK_PERIOD/2) clk = ~clk;
 
     // ---------------- DUT ----------------
-    sched_disp #(.TIMEOUT_CYCLES(TIMEOUT)) dut (
+    // Usa o timeout padrao do sched_disp (16384 ciclos)
+    sched_disp dut (
         .clk(clk), .rst_n(rst_n),
         .start(start), .num_tasks(num_tasks),
         .busy(busy), .done(done), .error(error), .err_code(err_code),
@@ -405,6 +405,33 @@ module tb_sched_disp;
         lat_comp = 8'd3;
         run_ok(11, "T16 apos reset");
 
+        // T18 - ready cai entre o CHECK e o despacho: nao pode despachar
+        $display("\n== T18: ready cai antes do despacho ==");
+        fetch0.prog[0] = mk(COMPUTE, 2'd0, OP_CONV, 8'h18);
+        clear_counters();
+        pulse_start(1);
+        while (dut.state != 3'd2) @(negedge clk);   // espera o CHECK
+        @(posedge clk); #1;                          // CHECK viu ready=1 e foi para ISSUE
+        ready_block = 3'b010;                        // COMPUTE fica ocupado no ciclo do ISSUE
+        repeat (10) begin
+            @(negedge clk);
+            check(n_dispatch == 0, "despachou com ready em 0");
+        end
+        check(dut.state == 3'd2, "deveria voltar ao CHECK e esperar");
+        ready_block = 3'b000;
+        wait_end(20000);
+        check(got_done == 1'b1, "T18 deveria terminar com done");
+        check(n_dispatch == 1, "T18 deveria despachar uma vez");
+        @(negedge clk);
+        $display("[%0t] T18: ready caiu, nao despachou; despachou depois (%0d)", $time, n_dispatch);
+
+        // T19 - Operacao longa (maior que o timeout antigo de 1000 ciclos)
+        $display("\n== T19: operacao longa (5000 ciclos) ==");
+        fetch0.prog[0] = mk(LOAD, 2'd0, LD_ENTRADA, 8'h00);
+        lat_load = 16'd5000;
+        run_ok(1, "T19 operacao longa");
+        lat_load = 16'd3;
+
         // T17 - Nenhuma unidade recebeu start estando ocupada
         check(unit_load.violations == 0 && unit_comp.violations == 0 &&
               unit_store.violations == 0, "alguma unidade recebeu start ocupada");
@@ -417,7 +444,7 @@ module tb_sched_disp;
     end
 
     initial begin
-        #5_000_000;
+        #20_000_000;
         $display("RESULTADO: FAIL (watchdog: simulacao nao terminou)");
         $finish;
     end

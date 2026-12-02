@@ -26,7 +26,8 @@ module dispatch (
                             (sel == 2'd2) ? 3'b100 :
                                             3'b000;   // sel = 3: nenhuma
 
-    assign u_start    = issue ? sel_onehot : 3'b000;
+    // start so sai se a unidade escolhida estiver pronta NESTE ciclo
+    assign u_start    = (issue && sel_ready) ? sel_onehot : 3'b000;
     assign sel_ready  = |(u_ready & sel_onehot);
     assign sel_done   = |(u_done  & sel_onehot);
     assign other_done = |(u_done  & ~sel_onehot);

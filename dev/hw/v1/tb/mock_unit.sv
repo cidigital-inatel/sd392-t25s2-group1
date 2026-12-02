@@ -18,13 +18,13 @@ module mock_unit (
     input  wire [7:0] arg,
     output wire       ready,
     output reg        done,
-    input  wire [7:0] cfg_latency,
+    input  wire [15:0] cfg_latency,
     input  wire [1:0] cfg_mode
 );
     localparam MODE_NORMAL = 2'd0, MODE_NEVER_DONE = 2'd1, MODE_DOUBLE_DONE = 2'd2;
 
     reg       working;
-    reg [7:0] cnt;
+    reg [15:0] cnt;
     reg       second_done;
     integer   violations;   // start recebido com a unidade ocupada
 
@@ -51,7 +51,7 @@ module mock_unit (
                 working <= 1'b1;
                 cnt     <= cfg_latency;
             end else if (working && cfg_mode != MODE_NEVER_DONE) begin
-                if (cnt == 8'd0) begin
+                if (cnt == 16'd0) begin
                     done    <= 1'b1;
                     working <= 1'b0;
                     if (cfg_mode == MODE_DOUBLE_DONE) second_done <= 1'b1;
