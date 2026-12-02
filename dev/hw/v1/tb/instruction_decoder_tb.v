@@ -1,50 +1,184 @@
 
-`timescale 1ns / 1ps
+`timescale 1ns/1ps
 
 module instruction_decoder_tb;
 
-    // Sinal que envia instrucoes ao Decoder
-    reg [7:0] instruction;
+    // ==========================================
+    // 1. ENTRADA DO DECODER
+    // ==========================================
 
-    // Sinais de saida do Decoder
+    reg [15:0] instruction;
+
+    // ==========================================
+    // 2. SAIDAS DO DECODER
+    // ==========================================
+
+    wire [1:0] unit_id;
+    wire [1:0] reserved;
+    wire [3:0] opcode;
+    wire [7:0] desc_index;
+
     wire load_en;
     wire compute_en;
     wire store_en;
-    wire [3:0] parameter_out;
+    wire invalid_instr;
 
-    // Instancia do modulo que vamos testar
+    integer errors;
+
+    // ==========================================
+    // 3. INSTANCIA DO INSTRUCTION DECODER
+    // ==========================================
+
     instruction_decoder dut (
-        .instruction(instruction),
-        .load_en(load_en),
-        .compute_en(compute_en),
-        .store_en(store_en),
-        .parameter_out(parameter_out)
+
+        .instruction   (instruction),
+
+        .unit_id       (unit_id),
+        .reserved      (reserved),
+        .opcode        (opcode),
+        .desc_index    (desc_index),
+
+        .load_en       (load_en),
+        .compute_en    (compute_en),
+        .store_en      (store_en),
+        .invalid_instr (invalid_instr)
     );
 
-    // Sequencia de testes
+    // ==========================================
+    // 4. VERIFICACAO AUTOMATICA
+    // ==========================================
+
+    task check_instruction;
+
+        input [15:0] test_instr;
+
+        input [1:0] expected_unit;
+        input [1:0] expected_reserved;
+        input [3:0] expected_opcode;
+        input [7:0] expected_desc;
+
+        input expected_load;
+        input expected_compute;
+        input expected_store;
+        input expected_invalid;
+
+        begin
+
+            instruction = test_instr;
+
+            #10;
+
+            if (unit_id       !== expected_unit     ||
+                reserved      !== expected_reserved ||
+                opcode        !== expected_opcode   ||
+                desc_index    !== expected_desc     ||
+                load_en       !== expected_load     ||
+                compute_en    !== expected_compute  ||
+                store_en      !== expected_store    ||
+                invalid_instr !== expected_invalid) begin
+
+                errors = errors + 1;
+
+                $display(
+                    "ERRO: instrucao %h",
+                    instruction
+                );
+
+            end
+
+            else begin
+
+                $display(
+                    "OK: instrucao %h decodificada corretamente",
+                    instruction
+                );
+
+            end
+
+        end
+
+    endtask
+
+    // ==========================================
+    // 5. SEQUENCIA DE TESTES
+    // ==========================================
+
     initial begin
 
-        // Teste 1: NOP
-        instruction = 8'h00;
-        #10;
+        errors = 0;
 
-        // Teste 2: LOAD com parametro 5
-        instruction = 8'h15;
-        #10;
+        // TESTE 1: NOP
+        check_instruction(
+            16'h0000,
+            2'b00, 2'b00, 4'h0, 8'h00,
+            0, 0, 0, 0
+        );
 
-        // Teste 3: COMPUTE com parametro 10
-        instruction = 8'h2A;
-        #10;
+        // TESTE 2: LOAD
+        check_instruction(
+            16'h0105,
+            2'b00, 2'b00, 4'h1, 8'h05,
+            1, 0, 0, 0
+        );
 
-        // Teste 4: STORE com parametro 7
-        instruction = 8'h37;
-        #10;
+        // TESTE 3: COMPUTE
+        check_instruction(
+            16'h020A,
+            2'b00, 2'b00, 4'h2, 8'h0A,
+            0, 1, 0, 0
+        );
 
-        // Teste 5: opcode desconhecido
-        instruction = 8'hF0;
-        #10;
+        // TESTE 4: STORE
+        check_instruction(
+            16'h0307,
+            2'b00, 2'b00, 4'h3, 8'h07,
+            0, 0, 1, 0
+        );
 
-        // Encerra a simulacao
+        // TESTE 5: Opcode desconhecido
+        check_instruction(
+            16'h0F00,
+            2'b00, 2'b00, 4'hF, 8'h00,
+            0, 0, 0, 1
+        );
+
+        // TESTE 6: Bits reservados invalidos
+        check_instruction(
+            16'h120A,
+            2'b00, 2'b01, 4'h2, 8'h0A,
+            0, 0, 0, 1
+        );
+
+        // TESTE 7: Unidade 01
+        check_instruction(
+            16'h41AB,
+            2'b01, 2'b00, 4'h1, 8'hAB,
+            1, 0, 0, 0
+        );
+
+        // TESTE 8: Unidade 10
+        check_instruction(
+            16'h82CD,
+            2'b10, 2'b00, 4'h2, 8'hCD,
+            0, 1, 0, 0
+        );
+
+        // TESTE 9: Unidade 11
+        check_instruction(
+            16'hC3FF,
+            2'b11, 2'b00, 4'h3, 8'hFF,
+            0, 0, 1, 0
+        );
+
+        // ======================================
+        // 6. RESULTADO FINAL
+        // ======================================
+
+        if (errors == 0)
+            $display("PASS: INSTRUCTION DECODER");
+        else
+            $display("FAIL: %0d erros", errors);
+
         $finish;
 
     end

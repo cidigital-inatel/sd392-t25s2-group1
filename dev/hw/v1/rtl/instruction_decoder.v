@@ -1,49 +1,85 @@
+
+`timescale 1ns/1ps
+
 module instruction_decoder (
-    input  wire [7:0] instruction,
-    output reg        load_en,
-    output reg        compute_en,
-    output reg        store_en,
-    output wire [3:0] parameter_out
+
+    input wire [15:0] instruction,
+
+    // Campos da instrucao
+    output wire [1:0] unit_id,
+    output wire [1:0] reserved,
+    output wire [3:0] opcode,
+    output wire [7:0] desc_index,
+
+    // Sinais de controle
+    output reg load_en,
+    output reg compute_en,
+    output reg store_en,
+
+    // Indicacao de instrucao invalida
+    output reg invalid_instr
 );
 
-    // Separa os campos da instrucao
-    wire [3:0] opcode;
+    // ==========================================
+    // 1. SEPARACAO DOS CAMPOS DA INSTRUCAO
+    // ==========================================
 
-    assign opcode = instruction[7:4];
-    assign parameter_out = instruction[3:0];
+    assign unit_id    = instruction[15:14];
+    assign reserved   = instruction[13:12];
+    assign opcode     = instruction[11:8];
+    assign desc_index = instruction[7:0];
 
-    // Decodifica a operacao solicitada
+    // ==========================================
+    // 2. DECODIFICACAO DA INSTRUCAO
+    // ==========================================
+
     always @(*) begin
 
-        // Valores padrao: nenhuma operacao ativa
-        load_en    = 1'b0;
-        compute_en = 1'b0;
-        store_en   = 1'b0;
+        // Valores padrao
+        load_en       = 1'b0;
+        compute_en    = 1'b0;
+        store_en      = 1'b0;
+        invalid_instr = 1'b0;
 
-        case (opcode)
+        // Os bits reservados devem ser zero
+        if (reserved != 2'b00) begin
 
-            4'b0000: begin
-                // NOP: nenhuma operacao
-            end
+            invalid_instr = 1'b1;
 
-            4'b0001: begin
-                load_en = 1'b1;
-            end
+        end
 
-            4'b0010: begin
-                compute_en = 1'b1;
-            end
+        else begin
 
-            4'b0011: begin
-                store_en = 1'b1;
-            end
+            case (opcode)
 
-            default: begin
-                // Opcode desconhecido
-                // Mantem todas as saidas desativadas
-            end
+                4'h0: begin
+                    // NOP
+                end
 
-        endcase
+                4'h1: begin
+                    // LOAD
+                    load_en = 1'b1;
+                end
+
+                4'h2: begin
+                    // COMPUTE
+                    compute_en = 1'b1;
+                end
+
+                4'h3: begin
+                    // STORE
+                    store_en = 1'b1;
+                end
+
+                default: begin
+                    // Opcode desconhecido
+                    invalid_instr = 1'b1;
+                end
+
+            endcase
+
+        end
+
     end
 
 endmodule
