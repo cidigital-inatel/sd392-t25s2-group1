@@ -49,6 +49,7 @@ module instruction_fetch_tb;
         .clk            (clk),
         .reset          (reset),
         .start          (start),
+        .abort          (1'b0),
 
         .mem_we         (mem_we),
         .mem_addr       (mem_addr),
@@ -292,7 +293,7 @@ module instruction_fetch_tb;
         if (errors == 0 && executions == 2)
             $display("PASS: INSTRUCTION FETCH");
         else
-            $display("FAIL: %0d erros", errors);
+            $fatal(1, "FAIL: INSTRUCTION FETCH (%0d erros)", errors);
 
         $finish;
 
@@ -306,9 +307,7 @@ module instruction_fetch_tb;
 
         #5000;
 
-        $display("FAIL: TIMEOUT DA SIMULACAO");
-
-        $finish;
+        $fatal(1, "FAIL: TIMEOUT DA SIMULACAO");
 
     end
 

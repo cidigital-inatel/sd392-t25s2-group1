@@ -12,6 +12,7 @@ module fetch_decoder_top #(
     input wire clk,
     input wire reset,
     input wire start,
+    input wire abort,
 
     // Carregamento da memoria
     input wire mem_we,
@@ -69,6 +70,7 @@ module fetch_decoder_top #(
         .clk            (clk),
         .reset          (reset),
         .start          (start),
+        .abort          (abort),
 
         .mem_we         (mem_we),
         .mem_addr       (mem_addr),

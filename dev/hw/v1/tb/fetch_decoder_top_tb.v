@@ -13,6 +13,7 @@ module fetch_decoder_top_tb;
     reg clk;
     reg reset;
     reg start;
+    reg abort;
 
     reg mem_we;
     reg [ADDR_WIDTH-1:0] mem_addr;
@@ -68,6 +69,7 @@ module fetch_decoder_top_tb;
         .clk                (clk),
         .reset              (reset),
         .start              (start),
+        .abort              (abort),
 
         .mem_we             (mem_we),
         .mem_addr           (mem_addr),
@@ -244,7 +246,7 @@ module fetch_decoder_top_tb;
                     // Verifica a operacao esperada
                     case (received)
 
-                        0: check_control(0, 0, 0, 0); // NOP
+                        0: check_control(1, 0, 0, 0); // LOAD
 
                         1: check_control(1, 0, 0, 0); // LOAD
 
@@ -282,6 +284,7 @@ module fetch_decoder_top_tb;
 
         reset          = 1'b1;
         start          = 1'b0;
+        abort          = 1'b0;
         mem_we         = 1'b0;
         mem_addr       = 0;
         mem_wdata      = 0;
@@ -293,10 +296,10 @@ module fetch_decoder_top_tb;
         errors     = 0;
 
         // Programa generico de teste
-        expected[0] = 16'h0000; // NOP
+        expected[0] = 16'h0201; // LOAD de entrada
         expected[1] = 16'h0105; // LOAD
-        expected[2] = 16'h020A; // COMPUTE
-        expected[3] = 16'h0307; // STORE
+        expected[2] = 16'h420A; // COMPUTE
+        expected[3] = 16'h8107; // STORE
         expected[4] = 16'h0F00; // Opcode invalido
         expected[5] = 16'h120A; // Reservado invalido
 
@@ -413,13 +416,48 @@ module fetch_decoder_top_tb;
         $display("FIM DA SEGUNDA EXECUCAO");
 
         // ======================================
+        // CANCELAMENTO COM INSTRUCAO PENDENTE
+        // ======================================
+
+        received = 0;
+        instr_ready = 1'b0;
+        start_program;
+        wait (instr_valid == 1'b1);
+        @(negedge clk);
+
+        if (busy !== 1'b1 || pc !== 1 || instruction !== expected[0])
+            $fatal(1, "A primeira instrucao deveria estar pendente antes do cancelamento");
+
+        abort = 1'b1;
+        start = 1'b1;
+        instr_ready = 1'b1;
+        @(negedge clk);
+
+        if (busy !== 1'b0 || instr_valid !== 1'b0 || done !== 1'b0 || pc !== 0 ||
+            received != 0)
+            $fatal(1, "Cancelamento aceitou uma instrucao anterior ou deixou o fetch ocupado");
+
+        abort = 1'b0;
+        start = 1'b0;
+        expected[0] = 16'h017E;
+        write_instruction(0, expected[0]);
+        start_program;
+        wait (done == 1'b1);
+        @(negedge clk);
+
+        if (received != NUM_INSTR || busy !== 1'b0 || instr_valid !== 1'b0)
+            $fatal(1, "O fetch nao completou o programa novo apos o cancelamento");
+
+        $display("CANCELAMENTO E REINICIO SEM RESET VERIFICADOS");
+
+        // ======================================
         // RESULTADO FINAL
         // ======================================
 
         if (errors == 0 && executions == 2)
             $display("PASS: FETCH DECODER TOP");
         else
-            $display("FAIL: %0d erros", errors);
+            $fatal(1, "FAIL: FETCH DECODER TOP (%0d erros)", errors);
 
         $finish;
 
@@ -433,9 +471,7 @@ module fetch_decoder_top_tb;
 
         #5000;
 
-        $display("FAIL: TIMEOUT DA SIMULACAO");
-
-        $finish;
+        $fatal(1, "FAIL: TIMEOUT DA SIMULACAO");
 
     end
 

@@ -35,51 +35,24 @@ module instruction_decoder (
 
     always @(*) begin
 
-        // Valores padrao
-        load_en       = 1'b0;
-        compute_en    = 1'b0;
-        store_en      = 1'b0;
-        invalid_instr = 1'b0;
+        load_en    = 1'b0;
+        compute_en = 1'b0;
+        store_en   = 1'b0;
 
-        // Os bits reservados devem ser zero
-        if (reserved != 2'b00) begin
-
-            invalid_instr = 1'b1;
-
-        end
-
-        else begin
-
-            case (opcode)
-
-                4'h0: begin
-                    // NOP
-                end
-
-                4'h1: begin
-                    // LOAD
-                    load_en = 1'b1;
-                end
-
-                4'h2: begin
-                    // COMPUTE
-                    compute_en = 1'b1;
-                end
-
-                4'h3: begin
-                    // STORE
-                    store_en = 1'b1;
-                end
-
-                default: begin
-                    // Opcode desconhecido
-                    invalid_instr = 1'b1;
-                end
-
+        // O opcode e interpretado pela unidade selecionada, conforme sched_disp.
+        if (reserved == 2'b00) begin
+            case (unit_id)
+                // LOAD: pesos (1), entrada (2)
+                2'd0: load_en = (opcode == 4'd1) || (opcode == 4'd2);
+                // COMPUTE: CONV (1), POOL+ReLU (2), FC (3), ARGMAX (4)
+                2'd1: compute_en = (opcode >= 4'd1) && (opcode <= 4'd4);
+                // STORE: resultado (1)
+                2'd2: store_en = (opcode == 4'd1);
+                default: ; // Unidade reservada
             endcase
-
         end
 
+        invalid_instr = !(load_en || compute_en || store_en);
     end
 
 endmodule
