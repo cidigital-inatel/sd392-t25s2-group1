@@ -14,7 +14,8 @@ module tb_sched_disp;
     localparam [3:0] E_NONE = 4'd0, E_ZERO_TASKS = 4'd1, E_BAD_UNIT = 4'd2,
                      E_RSVD_BITS = 4'd3, E_BAD_OPCODE = 4'd4, E_TIMEOUT_DONE = 4'd5,
                      E_SPURIOUS_DONE = 4'd6, E_TIMEOUT_READY = 4'd7,
-                     E_TIMEOUT_INSTR = 4'd8, E_WRONG_UNIT_DONE = 4'd9;
+                     E_TIMEOUT_INSTR = 4'd8, E_WRONG_UNIT_DONE = 4'd9,
+                     E_TASK_COUNT_RANGE = 4'd10;
 
     // Unidades e opcodes (proposta)
     localparam [1:0] LOAD = 2'd0, COMPUTE = 2'd1, STORE = 2'd2;
@@ -26,8 +27,9 @@ module tb_sched_disp;
     reg         clk = 1'b0;
     reg         rst_n = 1'b0;
     reg         start = 1'b0;
-    reg  [7:0]  num_tasks = 8'd0;
+    reg  [8:0]  num_tasks = 9'd0;
     wire        busy, done, error;
+    wire        fetch_start, fetch_abort;
     wire [3:0]  err_code;
     wire        instr_valid, instr_ready;
     wire [15:0] instr_data;
@@ -56,15 +58,13 @@ module tb_sched_disp;
         .start(start), .num_tasks(num_tasks),
         .busy(busy), .done(done), .error(error), .err_code(err_code),
         .instr_valid(instr_valid), .instr_ready(instr_ready), .instr_data(instr_data),
-        .u_ready(u_ready), .u_start(u_start), .u_op(u_op), .u_arg(u_arg), .u_done(u_done)
+        .u_ready(u_ready), .u_start(u_start), .u_op(u_op), .u_arg(u_arg), .u_done(u_done),
+        .fetch_start(fetch_start), .fetch_abort(fetch_abort)
     );
 
     // ---------------- Modelos (somente simulacao) ----------------
-    // O fetch reinicia quando o start sera aceito (DUT parado: IDLE ou ERROR)
-    wire fetch_restart = start & ~busy & ~done;
-
     mock_fetch fetch0 (
-        .clk(clk), .rst_n(rst_n), .restart(fetch_restart),
+        .clk(clk), .rst_n(rst_n), .restart(fetch_start), .abort(fetch_abort),
         .instr_ready(instr_ready), .instr_valid(instr_valid), .instr_data(instr_data),
         .cfg_gap(fetch_gap), .cfg_stall(fetch_stall)
     );
@@ -164,7 +164,7 @@ module tb_sched_disp;
         end
     endtask
 
-    task pulse_start(input [7:0] n);
+    task pulse_start(input [8:0] n);
         begin
             @(negedge clk); num_tasks = n; start = 1'b1;
             @(negedge clk); start = 1'b0;
@@ -188,7 +188,7 @@ module tb_sched_disp;
     endtask
 
     // Executa o programa esperando sucesso; confere ordem, unidade, op e arg
-    task run_ok(input [7:0] n, input [8*40-1:0] name);
+    task run_ok(input [8:0] n, input [8*40-1:0] name);
         integer k;
         begin
             clear_counters();
@@ -212,7 +212,7 @@ module tb_sched_disp;
         end
     endtask
 
-    task run_err(input [7:0] n, input [3:0] exp_code, input integer exp_dispatch,
+    task run_err(input [8:0] n, input [3:0] exp_code, input integer exp_dispatch,
                  input [8*40-1:0] name);
         begin
             clear_counters();
@@ -220,7 +220,11 @@ module tb_sched_disp;
             wait_end(20000);
             check(got_error == 1'b1, "esperava error");
             check(err_code == exp_code, "err_code inesperado");
-            check(busy == 1'b0, "busy deveria ser 0 em ERROR");
+            if (fetch_abort) begin
+                check(busy == 1'b1, "busy deveria ficar 1 durante o cancelamento");
+                @(negedge clk);
+            end
+            check(busy == 1'b0 && fetch_abort == 1'b0, "fetch deveria estar liberado apos o erro");
             check(n_dispatch == exp_dispatch, "numero de despachos antes do erro");
             check(n_done_pulses == 0, "done nao deveria pulsar em erro");
             $display("[%0t] %0s: error=1 err_code=%0d despachos=%0d", $time, name, err_code, n_dispatch);
@@ -410,14 +414,14 @@ module tb_sched_disp;
         fetch0.prog[0] = mk(COMPUTE, 2'd0, OP_CONV, 8'h18);
         clear_counters();
         pulse_start(1);
-        while (dut.state != 3'd2) @(negedge clk);   // espera o CHECK
-        @(posedge clk); #1;                          // CHECK viu ready=1 e foi para ISSUE
-        ready_block = 3'b010;                        // COMPUTE fica ocupado no ciclo do ISSUE
+        while (dut.state != 3'd2) @(negedge clk);  // espera o CHECK
+        @(negedge clk);                           // primeiro ciclo em ISSUE
+        ready_block = 3'b010;
         repeat (10) begin
             @(negedge clk);
             check(n_dispatch == 0, "despachou com ready em 0");
         end
-        check(dut.state == 3'd2, "deveria voltar ao CHECK e esperar");
+        check(busy == 1'b1 && error == 1'b0, "deveria aguardar ready");
         ready_block = 3'b000;
         wait_end(20000);
         check(got_done == 1'b1, "T18 deveria terminar com done");
@@ -432,21 +436,47 @@ module tb_sched_disp;
         run_ok(1, "T19 operacao longa");
         lat_load = 16'd3;
 
+        // T20 - Ready alterna a cada ciclo durante a espera pelo COMPUTE.
+        $display("\n== T20: ready alterna antes do despacho ==");
+        fetch0.prog[0] = mk(COMPUTE, 2'd0, OP_CONV, 8'h20);
+        clear_counters();
+        pulse_start(1);
+        while (dut.state != 3'd2) @(negedge clk);
+        for (i = 0; i < 12 && n_dispatch == 0; i = i + 1) begin
+            @(negedge clk);
+            ready_block = i[0] ? 3'b000 : 3'b010;
+        end
+        check(n_dispatch == 1, "deveria despachar assim que ready subir");
+        ready_block = 3'b000;
+        wait_end(20000);
+        check(got_done == 1'b1 && n_dispatch == 1, "ready alternado deveria terminar uma vez");
+        @(negedge clk);
+        $display("[%0t] T20: %0d despachos com ready alternado", $time, n_dispatch);
+
+        // T21 e T22 - Limite da memoria do fetch.
+        $display("\n== T21: programa com 256 instrucoes ==");
+        for (i = 0; i < 256; i = i + 1)
+            fetch0.prog[i] = mk(LOAD, 2'd0, LD_ENTRADA, i[7:0]);
+        run_ok(9'd256, "T21 programa completo");
+
+        $display("\n== T22: programa com 257 instrucoes ==");
+        run_err(9'd257, E_TASK_COUNT_RANGE, 0, "T22 acima da capacidade");
+        check(n_accept == 0 && instr_valid == 0, "programa fora da faixa iniciou o fetch");
+
         // T17 - Nenhuma unidade recebeu start estando ocupada
         check(unit_load.violations == 0 && unit_comp.violations == 0 &&
               unit_store.violations == 0, "alguma unidade recebeu start ocupada");
 
         $display("\n========================================");
         if (errors == 0) $display("RESULTADO: PASS");
-        else             $display("RESULTADO: FAIL (%0d erros)", errors);
+        else             $fatal(1, "RESULTADO: FAIL (%0d erros)", errors);
         $display("========================================\n");
         $finish;
     end
 
     initial begin
         #20_000_000;
-        $display("RESULTADO: FAIL (watchdog: simulacao nao terminou)");
-        $finish;
+        $fatal(1, "RESULTADO: FAIL (watchdog: simulacao nao terminou)");
     end
 
 endmodule

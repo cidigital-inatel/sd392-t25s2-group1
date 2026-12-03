@@ -9,29 +9,32 @@
 //   unidade 2 = STORE   (futuro: data mover - devolve o resultado)
 // So aceita a proxima instrucao depois que a anterior terminou (em ordem).
 //
-// Formato da instrucao (PROPOSTA, a confirmar com a equipe), 16 bits:
+// Formato da instrucao v1 (igual ao instruction_decoder), 16 bits:
 //   [15:14] unit_id   0=LOAD 1=COMPUTE 2=STORE (3 = invalido)
 //   [13:12] reservado (deve ser 0)
 //   [11:8]  opcode    LOAD: 1=pesos 2=entrada
 //                     COMPUTE: 1=CONV 2=POOL+ReLU 3=FC 4=ARGMAX
 //                     STORE: 1=resultado
-//   [7:0]   arg       identificador da camada/buffer
+//   [7:0]   arg       indice do descritor
 //
 // Parte "scheduler" : WAIT_INSTR, CHECK, NEXT  (decide)
 // Parte "dispatcher": ISSUE, WAIT_DONE + modulo dispatch.v  (entrega)
 //
 // Convencoes: clock unico; reset sincrono ativo em 0 (rst_n).
-// start, done e u_start sao pulsos de 1 ciclo. start so e aceito em IDLE/ERROR.
+// start, done e u_start sao pulsos de 1 ciclo. A contagem vai de 1 a
+// 2**PROGRAM_ADDR_WIDTH e usa a mesma largura do program_length do fetch.
+// Ligue fetch_start e fetch_abort ao start e abort do fetch no mesmo clock.
 // -----------------------------------------------------------------------------
 module sched_disp #(
-    parameter [15:0] TIMEOUT_CYCLES = 16'd16384  // maior trabalho da v1: 4096 ciclos so de entrada
+    parameter [15:0] TIMEOUT_CYCLES = 16'd16384,
+    parameter integer PROGRAM_ADDR_WIDTH = 8
 )(
     input  wire        clk,
     input  wire        rst_n,
 
     // Controle (futuramente: registradores AXI4-Lite)
     input  wire        start,
-    input  wire [7:0]  num_tasks,     // quantas instrucoes o programa tem
+    input  wire [PROGRAM_ADDR_WIDTH:0] num_tasks,
     output wire        busy,
     output wire        done,
     output wire        error,
@@ -47,7 +50,11 @@ module sched_disp #(
     output wire [2:0]  u_start,
     output wire [3:0]  u_op,          // compartilhado: so a unidade com start le
     output wire [7:0]  u_arg,         // compartilhado
-    input  wire [2:0]  u_done
+    input  wire [2:0]  u_done,
+
+    // Pulsos de inicio aceito e de cancelamento do programa no fetch.
+    output wire        fetch_start,
+    output wire        fetch_abort
 );
 
     // ---------------- Estados ----------------
@@ -70,13 +77,16 @@ module sched_disp #(
                      E_SPURIOUS_DONE   = 4'd6,  // done sem ninguem esperar
                      E_TIMEOUT_READY   = 4'd7,  // unidade nunca ficou livre
                      E_TIMEOUT_INSTR   = 4'd8,  // fetch nao entregou instrucao
-                     E_WRONG_UNIT_DONE = 4'd9;  // done de unidade nao despachada
+                     E_WRONG_UNIT_DONE = 4'd9,  // done de unidade nao despachada
+                     E_TASK_COUNT_RANGE = 4'd10; // programa maior que a memoria do fetch
+
+    localparam [PROGRAM_ADDR_WIDTH:0] MAX_TASKS = {1'b1, {PROGRAM_ADDR_WIDTH{1'b0}}};
 
     localparam [1:0] U_LOAD = 2'd0, U_COMPUTE = 2'd1, U_STORE = 2'd2;
 
     reg [2:0]  state;
-    reg [7:0]  idx;        // quantas instrucoes ja terminaram
-    reg [7:0]  n_tasks;    // copia de num_tasks feita no start
+    reg [PROGRAM_ADDR_WIDTH:0] idx;       // quantas instrucoes ja terminaram
+    reg [PROGRAM_ADDR_WIDTH:0] n_tasks;   // copia de num_tasks feita no start
     reg [15:0] instr_reg;  // instrucao atual (guardada)
     reg [15:0] timer;      // contador de espera (timeout)
 
@@ -109,24 +119,34 @@ module sched_disp #(
         .other_done(other_done)
     );
 
-    // ---------------- Saidas (dependem so do estado: maquina de Moore) ----------------
-    assign busy        = (state == S_WAIT_INSTR) || (state == S_CHECK) ||
-                         (state == S_ISSUE)      || (state == S_WAIT_DONE) ||
-                         (state == S_NEXT);
+    // ---------------- Saidas e inicio do programa ----------------
+    wire any_done = |u_done;
+    reg previous_error;
+    wire accept_start = rst_n && start &&
+                        ((state == S_IDLE && !any_done) ||
+                         (state == S_ERROR && !fetch_abort));
+
+    // Busy cobre o pulso de DONE e o ciclo em que o fetch recebe abort.
+    assign busy        = ((state != S_IDLE) && (state != S_ERROR)) || fetch_abort;
     assign done        = (state == S_DONE);
     assign error       = (state == S_ERROR);
     assign instr_ready = (state == S_WAIT_INSTR);
     assign u_op        = instr_reg[11:8];
     assign u_arg       = instr_reg[7:0];
 
-    wire any_done = |u_done;
+    assign fetch_start = accept_start && (num_tasks != 0) && (num_tasks <= MAX_TASKS);
+    assign fetch_abort = rst_n && error && !previous_error;
+
+    always @(posedge clk) begin
+        previous_error <= rst_n && error;
+    end
 
     // ---------------- Logica sequencial ----------------
     always @(posedge clk) begin
         if (!rst_n) begin
             state     <= S_IDLE;
-            idx       <= 8'd0;
-            n_tasks   <= 8'd0;
+            idx       <= 0;
+            n_tasks   <= 0;
             instr_reg <= 16'd0;
             timer     <= 16'd0;
             err_code  <= E_NONE;
@@ -136,15 +156,18 @@ module sched_disp #(
             err_code <= E_SPURIOUS_DONE;
         end else begin
             case (state)
-                // Parado; ERROR tambem aceita novo start (recuperacao)
+                // Em ERROR, o fetch precisa receber abort antes de um novo start.
                 S_IDLE, S_ERROR: begin
-                    if (start) begin
-                        if (num_tasks == 8'd0) begin
+                    if (accept_start) begin
+                        if (num_tasks == 0) begin
                             state    <= S_ERROR;
                             err_code <= E_ZERO_TASKS;
+                        end else if (num_tasks > MAX_TASKS) begin
+                            state    <= S_ERROR;
+                            err_code <= E_TASK_COUNT_RANGE;
                         end else begin
                             n_tasks  <= num_tasks;
-                            idx      <= 8'd0;
+                            idx      <= 0;
                             timer    <= 16'd0;
                             err_code <= E_NONE;
                             state    <= S_WAIT_INSTR;
@@ -165,7 +188,7 @@ module sched_disp #(
                     end
                 end
 
-                // ---- scheduler: confere e espera a unidade certa ----
+                // ---- scheduler: valida a instrucao uma vez ----
                 S_CHECK: begin
                     if (i_unit == 2'd3) begin
                         state <= S_ERROR;  err_code <= E_BAD_UNIT;
@@ -173,24 +196,21 @@ module sched_disp #(
                         state <= S_ERROR;  err_code <= E_RSVD_BITS;
                     end else if (!i_op_ok) begin
                         state <= S_ERROR;  err_code <= E_BAD_OPCODE;
-                    end else if (sel_ready) begin
-                        state <= S_ISSUE;
-                    end else if (timer == TIMEOUT_CYCLES - 1) begin
-                        state <= S_ERROR;  err_code <= E_TIMEOUT_READY;
                     end else begin
-                        timer <= timer + 1'b1;
+                        state <= S_ISSUE;
                     end
                 end
 
-                // ---- dispatcher: entrega (u_start da unidade escolhida = 1) ----
+                // ---- dispatcher: espera e conta cada ciclo ate o despacho ----
                 S_ISSUE: begin
                     if (sel_ready) begin
                         // ready confirmado no mesmo ciclo: u_start foi enviado
                         timer <= 16'd0;
                         state <= S_WAIT_DONE;
+                    end else if (timer == TIMEOUT_CYCLES - 1) begin
+                        state <= S_ERROR;  err_code <= E_TIMEOUT_READY;
                     end else begin
-                        // ready caiu depois do CHECK: nao despacha, volta a esperar
-                        state <= S_CHECK;
+                        timer <= timer + 1'b1;
                     end
                 end
 

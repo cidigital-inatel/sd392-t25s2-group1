@@ -8,7 +8,8 @@
 //   - a instrucao e transferida no ciclo em que instr_valid e instr_ready
 //     estao em 1 juntos; ai passa para a proxima;
 //   - enquanto nao for aceita, a instrucao fica parada (regra do handshake).
-// restart  : volta para a instrucao 0 (o testbench liga junto com o start)
+// restart  : volta para a instrucao 0 no inicio aceito pelo scheduler
+// abort    : descarta a instrucao pendente e suspende a entrega
 // cfg_gap  : ciclos de pausa (instr_valid = 0) apos cada instrucao aceita
 // cfg_stall: 1 = nunca entrega nada (para testar o timeout de instrucao)
 // O testbench escreve o programa diretamente em fetch0.prog[i].
@@ -17,6 +18,7 @@ module mock_fetch (
     input  wire        clk,
     input  wire        rst_n,
     input  wire        restart,
+    input  wire        abort,
     input  wire        instr_ready,
     output wire        instr_valid,
     output wire [15:0] instr_data,
@@ -29,7 +31,7 @@ module mock_fetch (
     reg        active;
     integer    accepted;  // quantas instrucoes foram aceitas desde o restart
 
-    assign instr_valid = active && !cfg_stall && (gap_cnt == 8'd0);
+    assign instr_valid = active && !abort && !cfg_stall && (gap_cnt == 8'd0);
     assign instr_data  = prog[ptr];
 
     always @(posedge clk) begin
@@ -38,6 +40,8 @@ module mock_fetch (
             gap_cnt  <= 8'd0;
             active   <= 1'b0;
             accepted <= 0;
+        end else if (abort) begin
+            active   <= 1'b0;
         end else if (restart) begin
             ptr      <= 8'd0;
             gap_cnt  <= 8'd0;
