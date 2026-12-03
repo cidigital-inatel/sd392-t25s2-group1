@@ -8,7 +8,8 @@ module npu_ctrl #(
     parameter [31:0] NPU_ID          = 32'h4E50_5531, // "NPU1"
     parameter [31:0] NPU_VERSION     = 32'h0001_0000,
     parameter [31:0] INSTR_COUNT     = 32'd0,
-    parameter integer C_S_AXI_ADDR_WIDTH = 8
+    parameter integer C_S_AXI_ADDR_WIDTH = 8,
+    parameter integer PROGRAM_ADDR_WIDTH = 8
 ) (
     input  wire                         s_axi_aclk,
     input  wire                         s_axi_aresetn,
@@ -36,7 +37,8 @@ module npu_ctrl #(
     input  wire                         npu_busy,
     input  wire                         npu_done,
     input  wire [7:0]                   npu_error,
-    input  wire                         npu_error_valid
+    input  wire                         npu_error_valid,
+    output reg  [PROGRAM_ADDR_WIDTH:0]  program_length
 );
 
     localparam [7:0] ADDR_ID          = 8'h00;
@@ -46,7 +48,12 @@ module npu_ctrl #(
     localparam [7:0] ADDR_STATUS      = 8'h10;
     localparam [7:0] ADDR_ERROR       = 8'h14;
 
-    localparam [7:0] ERR_START_BUSY   = 8'h01;
+    // Controller faults use a separate range from scheduler error codes.
+    localparam [7:0] ERR_START_BUSY = 8'h80;
+    localparam [7:0] ERR_INSTR_COUNT = 8'h81;
+    localparam [31:0] MAX_INSTR_COUNT = 32'd1 << PROGRAM_ADDR_WIDTH;
+    localparam [PROGRAM_ADDR_WIDTH:0] RESET_INSTR_COUNT =
+        INSTR_COUNT <= MAX_INSTR_COUNT ? INSTR_COUNT[PROGRAM_ADDR_WIDTH:0] : 0;
 
     reg [C_S_AXI_ADDR_WIDTH-1:0] awaddr_hold;
     reg [31:0]                   wdata_hold;
@@ -55,6 +62,13 @@ module npu_ctrl #(
     reg                          w_hold_valid;
     reg                          done_status;
     reg [7:0]                    error_status;
+    reg                          previous_error_valid;
+
+    wire [31:0] instr_count_value = program_length;
+    wire [31:0] instr_count_mask = {{8{wstrb_hold[3]}}, {8{wstrb_hold[2]}},
+                                    {8{wstrb_hold[1]}}, {8{wstrb_hold[0]}}};
+    wire [31:0] next_instr_count = (instr_count_value & ~instr_count_mask) |
+                                   (wdata_hold & instr_count_mask);
 
     reg [31:0] read_mux;
     assign s_axi_awready = !aw_hold_valid && !s_axi_bvalid;
@@ -75,8 +89,11 @@ module npu_ctrl #(
             start        <= 1'b0;
             done_status  <= 1'b0;
             error_status <= 8'b0;
+            previous_error_valid <= 1'b0;
+            program_length <= RESET_INSTR_COUNT;
         end else begin
             start <= 1'b0; // one-cycle pulse
+            previous_error_valid <= npu_error_valid;
 
             if (s_axi_awvalid && s_axi_awready) begin
                 awaddr_hold   <= s_axi_awaddr;
@@ -97,35 +114,44 @@ module npu_ctrl #(
                 aw_hold_valid <= 1'b0;
                 w_hold_valid  <= 1'b0;
 
-                if (awaddr_hold[7:0] == ADDR_CMD && wstrb_hold[0]) begin
-                    if (wdata_hold[0]) begin
-                        if (!npu_busy)
-                            start <= 1'b1;
-                        else
-                            error_status <= ERR_START_BUSY;
-                    end
+                if (awaddr_hold == ADDR_INSTR_COUNT) begin
+                    if (next_instr_count <= MAX_INSTR_COUNT)
+                        program_length <= next_instr_count[PROGRAM_ADDR_WIDTH:0];
+                    else
+                        error_status <= ERR_INSTR_COUNT;
+                end else if (awaddr_hold == ADDR_CMD && wstrb_hold[0]) begin
                     // W1C: software clears sticky DONE and ERROR status.
                     if (wdata_hold[1])
                         done_status <= 1'b0;
                     if (wdata_hold[2])
                         error_status <= 8'b0;
+
+                    if (wdata_hold[0]) begin
+                        if (npu_busy)
+                            error_status <= ERR_START_BUSY;
+                        else if (program_length == 0)
+                            error_status <= ERR_INSTR_COUNT;
+                        else
+                            start <= 1'b1;
+                    end
                 end
             end
 
             // Hardware events have priority over software clear in same cycle.
             if (npu_done)
                 done_status <= 1'b1;
-            if (npu_error_valid)
+            // A held scheduler error is one event, so W1C can acknowledge it.
+            if (npu_error_valid && !previous_error_valid)
                 error_status <= npu_error;
         end
     end
 
     // AXI4-Lite read channel. RVALID/data remain stable during backpressure.
     always @(*) begin
-        case (s_axi_araddr[7:0])
+        case (s_axi_araddr)
             ADDR_ID:          read_mux = NPU_ID;
             ADDR_VERSION:     read_mux = NPU_VERSION;
-            ADDR_INSTR_COUNT: read_mux = INSTR_COUNT;
+            ADDR_INSTR_COUNT: read_mux = instr_count_value;
             ADDR_CMD:         read_mux = 32'b0;
             ADDR_STATUS:      read_mux = {30'b0, done_status, npu_busy};
             ADDR_ERROR:       read_mux = {24'b0, error_status};

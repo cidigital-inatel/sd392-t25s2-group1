@@ -1,0 +1,122 @@
+# NPU Control v1 — Interface AXI4-Lite
+
+## 1. Objetivo
+
+O módulo `npu_ctrl` implementa uma interface escrava AXI4-Lite para acessar registradores de controle e status da NPU. Ele recebe comandos por meio do barramento e disponibiliza informações de identificação, versão, quantidade de instruções, estado de execução e erro.
+
+Este guia descreve o mapa de registradores e a ligação do controlador com o fetch e o scheduler.
+
+## 2. Arquivos
+
+- [Implementação RTL do controlador](../rtl/npu_ctrl.v)
+- [Testbench do controlador](../tb/tb_npu_ctrl.v)
+- [Relatório da primeira simulação](Documentacao_NPU_Control_AXI4_Lite_v1.docx), com o mapa de registradores daquela revisão
+
+## 3. Interface AXI4-Lite
+
+O módulo utiliza os canais AXI4-Lite de escrita e leitura:
+
+- Escrita: `AW` (endereço), `W` (dados e strobe) e `B` (resposta).
+- Leitura: `AR` (endereço) e `R` (dados e resposta).
+
+Os canais de endereço de escrita (`AW`) e dados de escrita (`W`) são capturados independentemente. A escrita é processada depois que ambos foram recebidos. As respostas de escrita e leitura permanecem válidas até que o respectivo sinal `READY` do mestre seja recebido.
+
+Parâmetros de configuração:
+
+| Parâmetro | Valor padrão | Descrição |
+|---|---:|---|
+| `NPU_ID` | `32'h4E50_5531` | Valor do registrador de identificação (`"NPU1"` em ASCII). |
+| `NPU_VERSION` | `32'h0001_0000` | Valor do registrador de versão. |
+| `INSTR_COUNT` | `32'd0` | Valor inicial do registrador de quantidade de instruções. Um valor acima da capacidade inicializa o registrador com zero. |
+| `C_S_AXI_ADDR_WIDTH` | `8` | Largura dos sinais de endereço AXI. |
+| `PROGRAM_ADDR_WIDTH` | `8` | Largura do endereço da memória de instruções. Use o mesmo valor no fetch e no scheduler. |
+
+O reset é ativo em nível baixo por meio de `s_axi_aresetn`.
+
+## 4. Mapa de registradores
+
+Os endereços abaixo são offsets em bytes.
+
+| Endereço | Registrador | Acesso implementado | Descrição |
+|---|---|---|---|
+| `0x00` | `ID` | Leitura | Retorna `NPU_ID`. |
+| `0x04` | `VERSION` | Leitura | Retorna `NPU_VERSION`. |
+| `0x08` | `INSTR_COUNT` | Leitura e escrita | Número de instruções para o próximo início de programa. |
+| `0x0C` | `CMD` | Escrita | Recebe os comandos `START`, limpeza de `DONE` e limpeza de `ERROR`. A leitura retorna zero. |
+| `0x10` | `STATUS` | Leitura | Bit 0 reflete `npu_busy`. O bit 1 informa o estado armazenado de `DONE`. |
+| `0x14` | `ERROR` | Leitura | Bits [7:0] retornam o código de erro armazenado. |
+
+### 4.1 Registrador INSTR_COUNT (`0x08`)
+
+Com `PROGRAM_ADDR_WIDTH=8`, o registrador aceita valores de 0 a 256 e a saída `program_length` tem 9 bits. A cada escrita, o controlador combina os bytes habilitados por `WSTRB` com o valor atual e valida o resultado completo. Uma escrita acima de 256 preserva a contagem anterior e grava `0x81` em `ERROR`. O valor zero desabilita o início de uma execução.
+
+O fetch e o scheduler capturam a contagem no início do programa. Alterações durante uma execução configuram o próximo início.
+
+### 4.2 Registrador CMD (`0x0C`)
+
+Somente os comandos descritos abaixo são utilizados. O processamento dos comandos considera `WSTRB[0]`, ou seja, o byte menos significativo precisa estar habilitado.
+
+| Bit escrito | Nome | Comportamento |
+|---:|---|---|
+| 0 | `START` | Gera um pulso de um ciclo quando `npu_busy=0` e a contagem é positiva. Um início recusado grava `0x80` se a NPU estiver ocupada ou `0x81` se a contagem for zero. |
+| 1 | `DONE_CLEAR` | Escrever 1 limpa o estado armazenado de `DONE` (write-one-to-clear, W1C). |
+| 2 | `ERROR_CLEAR` | Escrever 1 limpa o código de erro armazenado (W1C). |
+
+Os demais bits de `CMD` não possuem ação implementada nesta versão.
+
+### 4.3 Registrador STATUS (`0x10`)
+
+| Bit | Nome | Origem / significado |
+|---:|---|---|
+| 0 | `BUSY` | Reflete diretamente a entrada `npu_busy`. |
+| 1 | `DONE` | O pulso de `npu_done` ativa esse bit até o software escrever 1 no bit 1 de `CMD`. |
+
+Os bits [31:2] são retornados como zero.
+
+### 4.4 Registrador ERROR (`0x14`)
+
+Os bits [7:0] armazenam o código de erro.
+
+| Código | Origem |
+| --- | --- |
+| `0x00` | Nenhum erro registrado. |
+| `0x01` a `0x0A` | Códigos do scheduler recebidos por `npu_error`. |
+| `0x80` | `START` solicitado enquanto a NPU está ocupada. |
+| `0x81` | Escrita de contagem acima da capacidade ou `START` com contagem zero. |
+
+O controlador captura `npu_error` na subida de `npu_error_valid`. O software pode limpar o registro com `CMD[2]` enquanto `npu_error_valid` continua alto. Um novo evento precisa de outra subida. Se um erro novo e a limpeza ocorrerem no mesmo ciclo, o erro novo tem prioridade.
+
+## 5. Respostas AXI4-Lite
+
+As transações aceitas recebem `OKAY`. Leituras em offsets fora do mapa retornam zero. Somente escritas em `INSTR_COUNT` e `CMD` afetam o controlador. O software verifica falhas de configuração e de início pelo registrador `ERROR`.
+
+## 6. Ligação ao scheduler e ao fetch
+
+Os três módulos operam no mesmo clock e usam a mesma largura de endereço da memória de instruções.
+
+| Origem | Destino |
+| --- | --- |
+| `npu_ctrl.program_length` | `sched_disp.num_tasks` e `fetch_decoder_top.program_length` |
+| `npu_ctrl.start` | `sched_disp.start` |
+| `sched_disp.fetch_start` e `sched_disp.fetch_abort` | `fetch_decoder_top.start` e `fetch_decoder_top.abort` |
+| `sched_disp.busy` e `sched_disp.done` | `npu_ctrl.npu_busy` e `npu_ctrl.npu_done` |
+| `sched_disp.error` e `sched_disp.err_code` estendido com zeros | `npu_ctrl.npu_error_valid` e `npu_ctrl.npu_error` |
+
+Antes de iniciar um programa, aguarde `BUSY=0`, confirme os eventos anteriores com `CMD=0x06` e carregue as instruções pelo caminho de escrita do fetch. Grave `INSTR_COUNT`, confira a contagem e `ERROR` e, então, escreva `CMD=0x01`. Acompanhe `DONE` ou `ERROR`. A integração no Vivado deve ligar a porta de escrita da memória de instruções ao caminho usado pelo software.
+
+## 7. Simulação
+
+O testbench confere as duas ordens de chegada de `AW` e `W`, o bloqueio de `BREADY` e `RREADY`, as escritas completas e parciais em `INSTR_COUNT`, a recusa de `START` e a limpeza de `DONE` e `ERROR`. Com o Vivado 2024.2 no `PATH`, inicie na raiz do repositório e rode em um diretório temporário.
+
+```bash
+sources="$(git rev-parse --show-toplevel)/dev/hw/v1"
+(
+  set -e
+  cd "$(mktemp -d)"
+  xvlog --sv "$sources/rtl/npu_ctrl.v" "$sources/tb/tb_npu_ctrl.v"
+  xelab --mt off tb_npu_ctrl --snapshot tb_npu_ctrl
+  xsim tb_npu_ctrl -runall
+)
+```
+
+O resultado esperado é `PASS: AXI4-Lite NPU Control tests completed.`
