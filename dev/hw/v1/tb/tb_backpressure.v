@@ -62,7 +62,7 @@ module tb_dpu_data_mover #(
         else begin
 
             if (was_stalled) begin
-                if (!m_valid ||
+                if (m_valid !== 1'b1 ||
                     m_data !== held_data ||
                     m_keep !== held_keep ||
                     m_last !== held_last) begin
@@ -168,15 +168,14 @@ module tb_dpu_data_mover #(
             errors == 0 && blocked_cycles > 0)
             $display("TESTE BACKPRESSURE PASSOU!");
         else
-            $display("TESTE BACKPRESSURE FALHOU!");
+            $fatal(1, "TESTE BACKPRESSURE FALHOU!");
 
         $finish;
     end
 
     initial begin
         #5000;
-        $display("ERRO: timeout");
-        $finish;
+        $fatal(1, "ERRO: timeout no teste de backpressure");
     end
 
 endmodule
