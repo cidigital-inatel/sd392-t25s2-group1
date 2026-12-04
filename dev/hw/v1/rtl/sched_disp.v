@@ -27,7 +27,8 @@
 // -----------------------------------------------------------------------------
 module sched_disp #(
     parameter [15:0] TIMEOUT_CYCLES = 16'd16384,
-    parameter integer PROGRAM_ADDR_WIDTH = 8
+    parameter integer PROGRAM_ADDR_WIDTH = 8,
+    parameter integer TILE_ONLY = 0
 )(
     input  wire        clk,
     input  wire        rst_n,
@@ -54,7 +55,9 @@ module sched_disp #(
 
     // Pulsos de inicio aceito e de cancelamento do programa no fetch.
     output wire        fetch_start,
-    output wire        fetch_abort
+    output reg         fetch_abort,
+    // In TILE_ONLY mode, u_failed qualifies the completion from the tile.
+    input  wire        u_failed
 );
 
     // ---------------- Estados ----------------
@@ -78,7 +81,9 @@ module sched_disp #(
                      E_TIMEOUT_READY   = 4'd7,  // unidade nunca ficou livre
                      E_TIMEOUT_INSTR   = 4'd8,  // fetch nao entregou instrucao
                      E_WRONG_UNIT_DONE = 4'd9,  // done de unidade nao despachada
-                     E_TASK_COUNT_RANGE = 4'd10; // programa maior que a memoria do fetch
+                     E_TASK_COUNT_RANGE = 4'd10,
+                     E_UNSUPPORTED_INSTR = 4'd11,
+                     E_EXECUTION_FAILED = 4'd12;
 
     localparam [PROGRAM_ADDR_WIDTH:0] MAX_TASKS = {1'b1, {PROGRAM_ADDR_WIDTH{1'b0}}};
 
@@ -121,10 +126,11 @@ module sched_disp #(
 
     // ---------------- Saidas e inicio do programa ----------------
     wire any_done = |u_done;
-    reg previous_error;
     wire accept_start = rst_n && start &&
                         ((state == S_IDLE && !any_done) ||
                          (state == S_ERROR && !fetch_abort));
+    wire task_count_in_range = (num_tasks <= MAX_TASKS) &&
+                               ((TILE_ONLY == 0) || (num_tasks == 1));
 
     // Busy cobre o pulso de DONE e o ciclo em que o fetch recebe abort.
     assign busy        = ((state != S_IDLE) && (state != S_ERROR)) || fetch_abort;
@@ -134,15 +140,20 @@ module sched_disp #(
     assign u_op        = instr_reg[11:8];
     assign u_arg       = instr_reg[7:0];
 
-    assign fetch_start = accept_start && (num_tasks != 0) && (num_tasks <= MAX_TASKS);
-    assign fetch_abort = rst_n && error && !previous_error;
-
-    always @(posedge clk) begin
-        previous_error <= rst_n && error;
-    end
+    assign fetch_start = accept_start && (num_tasks != 0) && task_count_in_range;
+    // Each rejected command or execution fault raises a pulse, including a
+    // second rejection while STATUS is still in ERROR.
+    task fail_with(input [3:0] code);
+        begin
+            state       <= S_ERROR;
+            err_code    <= code;
+            fetch_abort <= 1'b1;
+        end
+    endtask
 
     // ---------------- Logica sequencial ----------------
     always @(posedge clk) begin
+        fetch_abort <= 1'b0;
         if (!rst_n) begin
             state     <= S_IDLE;
             idx       <= 0;
@@ -152,19 +163,16 @@ module sched_disp #(
             err_code  <= E_NONE;
         end else if (any_done && (state != S_WAIT_DONE) && (state != S_ERROR)) begin
             // Prioridade maxima: done que ninguem pediu (inclui done duplicado)
-            state    <= S_ERROR;
-            err_code <= E_SPURIOUS_DONE;
+            fail_with(E_SPURIOUS_DONE);
         end else begin
             case (state)
                 // Em ERROR, o fetch precisa receber abort antes de um novo start.
                 S_IDLE, S_ERROR: begin
                     if (accept_start) begin
                         if (num_tasks == 0) begin
-                            state    <= S_ERROR;
-                            err_code <= E_ZERO_TASKS;
-                        end else if (num_tasks > MAX_TASKS) begin
-                            state    <= S_ERROR;
-                            err_code <= E_TASK_COUNT_RANGE;
+                            fail_with(E_ZERO_TASKS);
+                        end else if (!task_count_in_range) begin
+                            fail_with(E_TASK_COUNT_RANGE);
                         end else begin
                             n_tasks  <= num_tasks;
                             idx      <= 0;
@@ -182,7 +190,7 @@ module sched_disp #(
                         timer     <= 16'd0;
                         state     <= S_CHECK;
                     end else if (timer == TIMEOUT_CYCLES - 1) begin
-                        state <= S_ERROR;  err_code <= E_TIMEOUT_INSTR;
+                        fail_with(E_TIMEOUT_INSTR);
                     end else begin
                         timer <= timer + 1'b1;
                     end
@@ -191,11 +199,13 @@ module sched_disp #(
                 // ---- scheduler: valida a instrucao uma vez ----
                 S_CHECK: begin
                     if (i_unit == 2'd3) begin
-                        state <= S_ERROR;  err_code <= E_BAD_UNIT;
+                        fail_with(E_BAD_UNIT);
                     end else if (i_rsvd != 2'd0) begin
-                        state <= S_ERROR;  err_code <= E_RSVD_BITS;
+                        fail_with(E_RSVD_BITS);
                     end else if (!i_op_ok) begin
-                        state <= S_ERROR;  err_code <= E_BAD_OPCODE;
+                        fail_with(E_BAD_OPCODE);
+                    end else if (TILE_ONLY != 0 && instr_reg != 16'h4100) begin
+                        fail_with(E_UNSUPPORTED_INSTR);
                     end else begin
                         state <= S_ISSUE;
                     end
@@ -208,7 +218,7 @@ module sched_disp #(
                         timer <= 16'd0;
                         state <= S_WAIT_DONE;
                     end else if (timer == TIMEOUT_CYCLES - 1) begin
-                        state <= S_ERROR;  err_code <= E_TIMEOUT_READY;
+                        fail_with(E_TIMEOUT_READY);
                     end else begin
                         timer <= timer + 1'b1;
                     end
@@ -217,11 +227,15 @@ module sched_disp #(
                 // ---- dispatcher: espera a unidade escolhida terminar ----
                 S_WAIT_DONE: begin
                     if (other_done) begin
-                        state <= S_ERROR;  err_code <= E_WRONG_UNIT_DONE;
+                        fail_with(E_WRONG_UNIT_DONE);
                     end else if (sel_done) begin
-                        state <= S_NEXT;
+                        if (TILE_ONLY != 0 && u_failed) begin
+                            fail_with(E_EXECUTION_FAILED);
+                        end else begin
+                            state <= S_NEXT;
+                        end
                     end else if (timer == TIMEOUT_CYCLES - 1) begin
-                        state <= S_ERROR;  err_code <= E_TIMEOUT_DONE;
+                        fail_with(E_TIMEOUT_DONE);
                     end else begin
                         timer <= timer + 1'b1;
                     end

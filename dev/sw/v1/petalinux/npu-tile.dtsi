@@ -1,0 +1,20 @@
+&axi_dma_0 {
+	/delete-property/ dma-coherent;
+	status = "okay";
+};
+
+&npu_reset_gpio {
+	gpio-controller;
+	#gpio-cells = <2>;
+	status = "okay";
+};
+
+/ {
+	npu-tile@a0020000 {
+		compatible = "cidigital,npu-tile-v1";
+		reg = <0x0 0xa0020000 0x0 0x10000>;
+		dmas = <&axi_dma_0 0>, <&axi_dma_0 1>;
+		dma-names = "tx", "rx";
+		reset-gpios = <&npu_reset_gpio 0 1>; /* GPIO_ACTIVE_LOW */
+	};
+};
