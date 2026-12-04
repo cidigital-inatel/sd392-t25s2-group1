@@ -103,7 +103,9 @@ dkms.conf
 # Exportacoes locais e imagens de SD
 *.xsa
 !/dev/hw/v0/releases/zcu102_cnn_mnist.xsa
+!/dev/hw/v1/releases/zcu102_npu_v1.xsa
 /dev/hw/v0/releases/*.zip
+/dev/hw/v1/build/
 *.wic
 *.wic.bmap
 __pycache__/
@@ -146,6 +148,7 @@ hc_output/
 *.jdi
 *.rpt
 !/dev/hw/v0/releases/reports/*_routed.rpt
+!/dev/hw/v1/releases/reports/*_routed.rpt
 *.summary
 *.smsg
 *.done

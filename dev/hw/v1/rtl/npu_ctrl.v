@@ -4,12 +4,14 @@
 // Register map (byte offsets):
 // 0x00 ID, 0x04 VERSION, 0x08 INSTR_COUNT, 0x0C CMD,
 // 0x10 STATUS, 0x14 ERROR.
+// With ENABLE_INSTRUCTION_WRITES, 0x400 + 4*i writes instruction i.
 module npu_ctrl #(
     parameter [31:0] NPU_ID          = 32'h4E50_5531, // "NPU1"
     parameter [31:0] NPU_VERSION     = 32'h0001_0000,
     parameter [31:0] INSTR_COUNT     = 32'd0,
     parameter integer C_S_AXI_ADDR_WIDTH = 8,
-    parameter integer PROGRAM_ADDR_WIDTH = 8
+    parameter integer PROGRAM_ADDR_WIDTH = 8,
+    parameter integer ENABLE_INSTRUCTION_WRITES = 0
 ) (
     input  wire                         s_axi_aclk,
     input  wire                         s_axi_aresetn,
@@ -38,7 +40,10 @@ module npu_ctrl #(
     input  wire                         npu_done,
     input  wire [7:0]                   npu_error,
     input  wire                         npu_error_valid,
-    output reg  [PROGRAM_ADDR_WIDTH:0]  program_length
+    output reg  [PROGRAM_ADDR_WIDTH:0]  program_length,
+    output reg                          instruction_we,
+    output reg  [PROGRAM_ADDR_WIDTH-1:0] instruction_addr,
+    output reg  [15:0]                   instruction_wdata
 );
 
     localparam [7:0] ADDR_ID          = 8'h00;
@@ -49,8 +54,10 @@ module npu_ctrl #(
     localparam [7:0] ADDR_ERROR       = 8'h14;
 
     // Controller faults use a separate range from scheduler error codes.
-    localparam [7:0] ERR_START_BUSY = 8'h80;
+    localparam [7:0] ERR_BUSY = 8'h80;
     localparam [7:0] ERR_INSTR_COUNT = 8'h81;
+    localparam [7:0] ERR_INSTR_WRITE = 8'h82;
+    localparam [31:0] INSTRUCTION_BASE = 32'h400;
     localparam [31:0] MAX_INSTR_COUNT = 32'd1 << PROGRAM_ADDR_WIDTH;
     localparam [PROGRAM_ADDR_WIDTH:0] RESET_INSTR_COUNT =
         INSTR_COUNT <= MAX_INSTR_COUNT ? INSTR_COUNT[PROGRAM_ADDR_WIDTH:0] : 0;
@@ -63,17 +70,22 @@ module npu_ctrl #(
     reg                          done_status;
     reg [7:0]                    error_status;
     reg                          previous_error_valid;
+    reg                          instruction_zero_written;
 
     wire [31:0] instr_count_value = program_length;
     wire [31:0] instr_count_mask = {{8{wstrb_hold[3]}}, {8{wstrb_hold[2]}},
                                     {8{wstrb_hold[1]}}, {8{wstrb_hold[0]}}};
     wire [31:0] next_instr_count = (instr_count_value & ~instr_count_mask) |
                                    (wdata_hold & instr_count_mask);
+    wire [31:0] instruction_offset = awaddr_hold - INSTRUCTION_BASE;
+    wire instruction_selected = (ENABLE_INSTRUCTION_WRITES != 0) &&
+                                (awaddr_hold >= INSTRUCTION_BASE) &&
+                                (instruction_offset < (MAX_INSTR_COUNT << 2));
 
     reg [31:0] read_mux;
-    assign s_axi_awready = !aw_hold_valid && !s_axi_bvalid;
-    assign s_axi_wready  = !w_hold_valid  && !s_axi_bvalid;
-    assign s_axi_arready = !s_axi_rvalid;
+    assign s_axi_awready = s_axi_aresetn && !aw_hold_valid && !s_axi_bvalid;
+    assign s_axi_wready  = s_axi_aresetn && !w_hold_valid  && !s_axi_bvalid;
+    assign s_axi_arready = s_axi_aresetn && !s_axi_rvalid;
 
     // AXI4-Lite write address/data channels are captured independently.
     // The write is committed only after both handshakes have completed.
@@ -91,8 +103,13 @@ module npu_ctrl #(
             error_status <= 8'b0;
             previous_error_valid <= 1'b0;
             program_length <= RESET_INSTR_COUNT;
+            instruction_we <= 1'b0;
+            instruction_addr <= 0;
+            instruction_wdata <= 0;
+            instruction_zero_written <= 1'b0;
         end else begin
             start <= 1'b0; // one-cycle pulse
+            instruction_we <= 1'b0;
             previous_error_valid <= npu_error_valid;
 
             if (s_axi_awvalid && s_axi_awready) begin
@@ -114,7 +131,19 @@ module npu_ctrl #(
                 aw_hold_valid <= 1'b0;
                 w_hold_valid  <= 1'b0;
 
-                if (awaddr_hold == ADDR_INSTR_COUNT) begin
+                if (instruction_selected) begin
+                    if (npu_busy || start)
+                        error_status <= ERR_BUSY;
+                    else if (instruction_offset[1:0] != 0 || wstrb_hold[1:0] != 2'b11)
+                        error_status <= ERR_INSTR_WRITE;
+                    else begin
+                        instruction_we <= 1'b1;
+                        instruction_addr <= instruction_offset[PROGRAM_ADDR_WIDTH+1:2];
+                        instruction_wdata <= wdata_hold[15:0];
+                        if (instruction_offset == 0)
+                            instruction_zero_written <= 1'b1;
+                    end
+                end else if (awaddr_hold == ADDR_INSTR_COUNT) begin
                     if (next_instr_count <= MAX_INSTR_COUNT)
                         program_length <= next_instr_count[PROGRAM_ADDR_WIDTH:0];
                     else
@@ -128,9 +157,11 @@ module npu_ctrl #(
 
                     if (wdata_hold[0]) begin
                         if (npu_busy)
-                            error_status <= ERR_START_BUSY;
+                            error_status <= ERR_BUSY;
                         else if (program_length == 0)
                             error_status <= ERR_INSTR_COUNT;
+                        else if (ENABLE_INSTRUCTION_WRITES != 0 && !instruction_zero_written)
+                            error_status <= ERR_INSTR_WRITE;
                         else
                             start <= 1'b1;
                     end
