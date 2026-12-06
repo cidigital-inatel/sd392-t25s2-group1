@@ -24,6 +24,8 @@ module tb_processing_element;
     endtask
     initial begin
         rst=1; clear=0; in_valid=0; data_in=0; weight_in=0;
+        // Vivado's functional netlist asserts global reset for the first 100 ns.
+        if ($test$plusargs("POST_SYNTH")) #120;
         step(1,0,0,0,0,0,0);
         step(0,0,1,3,4,12,1);
         step(0,0,1,5,2,22,1);

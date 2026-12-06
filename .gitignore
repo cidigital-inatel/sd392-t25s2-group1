@@ -104,6 +104,7 @@ dkms.conf
 *.xsa
 !/dev/hw/v0/releases/zcu102_cnn_mnist.xsa
 /dev/hw/v0/releases/*.zip
+/dev/hw/v1/build/
 *.wic
 *.wic.bmap
 __pycache__/
