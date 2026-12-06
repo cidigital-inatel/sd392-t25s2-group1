@@ -11,6 +11,7 @@ Este guia descreve o mapa de registradores e a ligação do controlador com o fe
 - [Implementação RTL do controlador](../rtl/npu_ctrl.v)
 - [Testbench do controlador](../tb/tb_npu_ctrl.v)
 - [Relatório da primeira simulação](Documentacao_NPU_Control_AXI4_Lite_v1.docx), com o mapa de registradores daquela revisão
+- [Processing element da v1](processing-element.md), ainda não conectado ao controlador
 
 ## 3. Interface AXI4-Lite
 
