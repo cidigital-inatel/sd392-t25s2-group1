@@ -12,7 +12,7 @@ set artifact zcu102_npu_tile
 set top_module npu_tile_axis
 set core npu_tile_0
 set control_ports 2
-set rtl_files {npu_tile_axis.v}
+set rtl_files {processing_element.v npu_tile_axis.v}
 if {$integrated} {
     set output [file join $output integration]
     set project npu_v1
@@ -22,7 +22,7 @@ if {$integrated} {
     set control_ports 3
     set rtl_files {
         dispatch.v sched_disp.v instruction_fetch.v instruction_decoder.v
-        fetch_decoder_top.v npu_ctrl.v dpu_data_mover.v npu_tile_axis.v npu_system_axi.v
+        fetch_decoder_top.v npu_ctrl.v dpu_data_mover.v processing_element.v npu_tile_axis.v npu_system_axi.v
     }
 }
 set reports [file join $output reports]
@@ -160,6 +160,19 @@ open_run impl_1
 file mkdir $reports
 report_utilization -file [file join $reports utilization_routed.rpt]
 report_timing_summary -delay_type min_max -report_unconstrained -file [file join $reports timing_routed.rpt]
+set timing_check_file [file join $reports check_timing_routed.rpt]
+check_timing -verbose -file $timing_check_file
+set timing_check_fp [open $timing_check_file r]
+set timing_checks [read $timing_check_fp]
+close $timing_check_fp
+foreach check {no_clock unconstrained_internal_endpoints no_input_delay no_output_delay generated_clocks} {
+    set pattern [format {checking %s \(([0-9]+)\)} $check]
+    if {![regexp $pattern $timing_checks unused count]} {
+        error "Timing check '$check' was not found in $timing_check_file"
+    }
+    if {$count != 0} { error "Timing check '$check' reported $count issue(s)" }
+}
+report_clock_interaction -file [file join $reports clock_interaction_routed.rpt]
 report_drc -file [file join $reports drc_routed.rpt]
 if {[llength [get_cells -hierarchical -quiet -filter {IS_BLACKBOX == 1}]]} { error "Unresolved black boxes" }
 if {[llength [get_drc_violations -quiet -filter {SEVERITY == Error}]]} { error "Routed design has DRC errors" }

@@ -16,10 +16,10 @@ Este repositório reúne o desenvolvimento de uma plataforma Edge-AI na ZCU102 c
 
 O plano do TCC prevê 24 semanas de execução, de setembro de 2026 a fevereiro de 2027.
 
-| Marco | Situação em 04/12/2026 |
+| Marco | Situação em 06/12/2026 |
 | --- | --- |
 | Piloto MNIST v0 | XSA com bitstream gerado em 17/11/2026 no Vivado 2024.2. Build da imagem PetaLinux e validação na ZCU102 pendentes. |
-| NPU v1 | Projeto PS/PL sintetizado e roteado no Vivado 2024.2. XSA com bitstream gerado em 04/12/2026. Build PetaLinux e teste do DMA na ZCU102 pendentes. |
+| NPU v1 | Projeto PS/PL com 16 PEs sintetizado e roteado no Vivado 2024.2. XSA com bitstream gerado em 06/12/2026. Build PetaLinux e teste do DMA na ZCU102 pendentes. |
 | Detecção por câmera | Prevista após a validação da NPU v1 na placa. |
 
 As metas, os prazos e as evidências estão no [plano de trabalho e cronograma](doc/plano-e-cronograma.md). Os guias de reprodução estão no [índice da documentação](doc/index.md).

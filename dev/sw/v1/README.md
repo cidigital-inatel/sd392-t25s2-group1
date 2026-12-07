@@ -20,10 +20,13 @@ Na raiz do repositório, execute:
 
 ```bash
 python3 dev/sw/v1/npu_tile.py
+python3 -m unittest discover -s dev/sw/v1/tests -v
 ```
 
 A ferramenta gera entradas INT8 determinísticas para `K=1`, `K=13` e
-`K=4096`. A referência usa a biblioteca padrão do Python.
+`K=4096`. Os testes verificam o formato do pacote, a referência, os erros e o
+formato do ioctl com um dispositivo simulado; não exercitam o driver Linux
+nem a placa. A referência usa a biblioteca padrão do Python.
 
 ## Montar a imagem PetaLinux
 

@@ -37,7 +37,6 @@ module npu_tile_axis (
     reg [1:0] status;
     reg [12:0] beats;
     reg [4:0] word_index;
-    reg product_valid;
     wire signed [31:0] accumulators [0:15];
 
     wire accept = s_axis_tvalid && s_axis_tready;
@@ -58,9 +57,7 @@ module npu_tile_axis (
             status <= OK;
             beats <= 0;
             word_index <= 0;
-            product_valid <= 0;
         end else begin
-            product_valid <= can_multiply;
             case (state)
                 RECEIVE: if (accept) begin
                     if (beats < MAX_K)
@@ -74,7 +71,7 @@ module npu_tile_axis (
                     if (s_axis_tlast)
                         state <= DRAIN_PRODUCTS;
                 end
-                // Complete the last registered product before exposing the result.
+                // Separate the last accepted input from the response.
                 DRAIN_PRODUCTS: state <= SEND;
                 SEND: if (response_done) begin
                     state <= RECEIVE;
@@ -95,19 +92,12 @@ module npu_tile_axis (
             for (column = 0; column < 4; column = column + 1) begin : gen_column
                 wire signed [7:0] left = s_axis_tdata[8 * row +: 8];
                 wire signed [7:0] right = s_axis_tdata[32 + 8 * column +: 8];
-                (* use_dsp = "yes" *) reg signed [15:0] product;
-                reg signed [31:0] accumulator;
-
-                always @(posedge aclk) begin
-                    if (can_multiply)
-                        product <= left * right;
-                    if (!aresetn || response_done)
-                        accumulator <= 0;
-                    else if (product_valid)
-                        accumulator <= accumulator + {{16{product[15]}}, product};
-                end
-
-                assign accumulators[4 * row + column] = accumulator;
+                processing_element pe (
+                    .clk(aclk), .rst(!aresetn), .clear(response_done),
+                    .in_valid(can_multiply), .in_ready(),
+                    .data_in(left), .weight_in(right),
+                    .out_valid(), .acc_out(accumulators[4 * row + column])
+                );
             end
         end
     endgenerate

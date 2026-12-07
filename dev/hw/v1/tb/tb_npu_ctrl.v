@@ -26,7 +26,8 @@ module tb_npu_ctrl;
         .s_axi_rdata(rdata), .s_axi_rresp(rresp), .s_axi_rvalid(rvalid), .s_axi_rready(rready),
         .start(start), .npu_busy(npu_busy), .npu_done(npu_done),
         .npu_error(npu_error), .npu_error_valid(npu_error_valid),
-        .program_length(program_length)
+        .program_length(program_length),
+        .instruction_we(), .instruction_addr(), .instruction_wdata()
     );
 
     task automatic axi_write(input [7:0] addr, input [31:0] data, input integer aw_first);

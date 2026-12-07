@@ -2,7 +2,7 @@
 
 O TCC do Grupo 1 desenvolve uma plataforma de aceleração Edge-AI na ZCU102. A v0 usa a classificação de dígitos MNIST para validar o fluxo entre modelo, RTL e Linux embarcado. A v1 desenvolve uma NPU programável e prevê uma demonstração de detecção por câmera após o teste do acelerador na placa.
 
-Atualização de **04/12/2026**. As semanas previstas seguem o Plano de Trabalho do TCC, de setembro de 2026 a fevereiro de 2027. As datas registradas nas evidências indicam a execução das respectivas etapas.
+Atualização de **06/12/2026**. As semanas previstas seguem o Plano de Trabalho do TCC, de setembro de 2026 a fevereiro de 2027. As datas registradas nas evidências indicam a execução das respectivas etapas.
 
 ## Metas e prazos
 
@@ -20,7 +20,7 @@ Atualização de **04/12/2026**. As semanas previstas seguem o Plano de Trabalho
 | M2.2 | 5–6 | Especificação da NPU | Contrato inicial da instrução matricial, registradores e interfaces AXI documentado. O suporte a novos operadores evolui após o teste em placa. |
 | M2.3 | 7–10 | Elementos de processamento e matriz de MACs | Tile 4 × 4 com operandos INT8 e acumuladores INT32 verificado em simulação local em 29/11/2026. A parametrização faz parte da próxima integração. |
 | M2.4 | 9–13 | Controle, transporte de dados e buffers | Quatro PRs integrados. Controle, busca, despacho, buffers e tile passaram na simulação funcional do caminho PS/PL. |
-| M2.5 | 13–16 | NPU integrada e relatórios | XSA integrado com bitstream e relatórios pós-roteamento gerados em 04/12/2026. Setup e hold passaram a 100 MHz. [Registro do build](../dev/hw/v1/README.md#estado-verificado-em-04122026) |
+| M2.5 | 13–16 | NPU integrada e relatórios | XSA integrado com 16 PEs, bitstream e relatórios pós-roteamento gerados em 06/12/2026. Setup e hold passaram a 100 MHz. [Registro do build](../dev/hw/v1/README.md#estado-verificado-em-06122026) |
 | M3.1 | 2–4 | Ambiente e teste em QEMU | Fluxo Vivado e PetaLinux 2024.2 documentado. Teste em QEMU sem evidência registrada. |
 | M3.2 | 4–6 | Imagem Linux e boot | Integração v0 preparada. Build da imagem e testes de boot pendentes. |
 | M3.3 | 5–16 | Device tree | Ajustes da v0 preparados. Falta verificar o DTB compilado e o reconhecimento dos dispositivos na placa. |

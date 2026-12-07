@@ -2,7 +2,7 @@ set_param general.maxThreads 2
 set root [file normalize [file join [file dirname [info script]] ..]]
 if {$argv ni {{} {--integrated}}} { error "Usage: simulate.tcl ?--integrated?" }
 set output [file join $root build sim]
-set rtl [list [file join $root rtl npu_tile_axis.v]]
+set rtl [list [file join $root rtl processing_element.v] [file join $root rtl npu_tile_axis.v]]
 set top npu_tile_axis
 set tb npu_tile_tb
 set project npu_tile_sim

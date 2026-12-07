@@ -2,6 +2,7 @@
 
 module tb_npu_system_axi;
     localparam logic [15:0] REG_ID = 16'h0000;
+    localparam logic [15:0] REG_VERSION = 16'h0004;
     localparam logic [15:0] REG_COUNT = 16'h0008;
     localparam logic [15:0] REG_CMD = 16'h000c;
     localparam logic [15:0] REG_STATUS = 16'h0010;
@@ -210,6 +211,8 @@ module tb_npu_system_axi;
         reset_dut();
         axi_read(REG_ID, value);
         if (value !== 32'h4e505531) $fatal(1, "Unexpected AXI ID: %h", value);
+        axi_read(REG_VERSION, value);
+        if (value !== 32'h00010000) $fatal(1, "Unexpected AXI version: %h", value);
         if (input_ready !== 1'b0 || output_valid !== 1'b0)
             $fatal(1, "Streaming interface active before START");
 

@@ -7,29 +7,38 @@ por etapas, cálculo, transferências e inferência completa.
 
 ## Integração PS/PL
 
-Os quatro PRs foram incorporados na `main`. O controle AXI4-Lite permite
+O controle AXI4-Lite permite
 carregar instruções. O fetch/decoder entrega as instruções ao scheduler,
 que aciona o tile. O Linux configura o DMA e fornece os buffers na DDR.
 [Revisão dos PRs](revisao-branches.md).
 
-## Estado verificado em 04/12/2026
+## Estado verificado em 06/12/2026
 
-O XSim passou no sistema integrado e nos oito testbenches dos blocos de
-origem. A simulação integrada verifica os 16 resultados para `K=1`, `13`
-e `4096`, além de bloquear a saída no `TLAST`, repetir erros e reiniciar
-após timeout. O driver compilou com headers Linux 6.8 x86-64. A compilação
-da imagem PetaLinux e a execução na placa são os próximos testes de software.
+O XSim passou nos sete testbenches individuais dos blocos de controle e fluxo,
+no tile, no sistema integrado e no teste de convolução com dados da v0.
+A simulação integrada verifica os 16 resultados para `K=1`, `13` e `4096`,
+além de bloquear a saída no `TLAST`, repetir erros e reiniciar após timeout.
+Os testes de software no host passaram com o ioctl simulado. A compilação
+PetaLinux do driver e a execução com DMA na placa ainda estão pendentes.
 
-O Vivado 2024.2 concluiu a síntese, o roteamento e a geração do bitstream.
-O [XSA da entrega](releases/zcu102_npu_v1.xsa) passou na verificação de
-integridade e contém `zcu102_npu_v1.bit`. A 100 MHz, o pior slack de setup
-foi de +5,302 ns e o de hold foi de +0,005 ns, ambos com zero endpoints
-em violação. O DRC registrou 53 avisos e nenhum erro. O design roteado usa
-5.006 LUTs, 7.343 registradores, 3 blocos BRAM e 32 DSPs. O log do build
-local fica em `build/integration/vivado.log`.
+O Vivado 2024.2 concluiu síntese, roteamento e geração do bitstream para o
+sistema com 16 PEs. O [XSA da entrega](releases/zcu102_npu_v1.xsa) passou na
+verificação de integridade e contém `zcu102_npu_v1.bit`. A 100 MHz, o pior
+slack de setup foi de +4,969 ns e o de hold foi de +0,010 ns, sem endpoints em
+violação. O design roteado usa 5.009 LUTs, 7.342 registradores, 3 blocos BRAM
+e 16 DSPs. A versão anterior do tile usava 32 DSPs no mesmo dispositivo.
 
-A entrega inclui os [relatórios pós-roteamento](releases/reports/) e os
-[checksums do XSA e dos relatórios](releases/SHA256SUMS).
+O `check_timing` não apontou clocks ou endpoints internos sem restrição. O DRC
+registrou 21 avisos e nenhum erro: 16 sobre o pipeline do multiplicador nos
+DSPs, quatro sobre possíveis colisões nas memórias internas do AXI DMA e um
+sobre redes sem cargas roteáveis. As colisões e o funcionamento real do DMA
+ainda precisam ser verificados na integração e na placa; a simulação do
+`npu_system_axi` não simula os IPs do PS ou do AXI DMA.
+
+A entrega inclui os [relatórios pós-roteamento](releases/reports/), incluindo
+`check_timing` e interação de clocks, e os [checksums](releases/SHA256SUMS).
+Na cópia versionada dos relatórios, espaços no fim das linhas foram removidos;
+os relatórios originais do Vivado ficam em `build/integration/reports/`.
 
 ```mermaid
 flowchart LR
@@ -48,8 +57,9 @@ flowchart LR
 
 O módulo [`npu_tile_axis`](rtl/npu_tile_axis.v) calcula um bloco de 4 × 4 de
 `C = A × B` com operandos INT8 assinados e acumuladores INT32. Em cada beat
-de entrada, quatro valores de A e quatro de B alimentam 16 multiplicadores.
-O pipeline pode aceitar um beat por ciclo durante o recebimento. O bloco
+de entrada, quatro valores de A e quatro de B alimentam 16 instâncias do
+[`processing_element`](rtl/processing_element.v). O tile pode aceitar um
+beat por ciclo durante o recebimento. O bloco
 mantém cada beat de saída estável enquanto o consumidor estiver bloqueado.
 
 ```text
@@ -110,6 +120,36 @@ AXI-Lite, confere as matrizes, bloqueia a saída no `TLAST` e verifica
 instruções recusadas, erro de pacote e recuperação. O resultado esperado
 é `PASS NPU system`. O [testbench do tile isolado](tb/npu_tile_tb.sv) usa
 o mesmo script sem `--integrated`.
+
+Para repetir os sete testes individuais, o tile, o sistema, a convolução da v0
+e os testes de software em uma única execução:
+
+```bash
+bash dev/hw/v1/scripts/run_regression.sh
+```
+
+Os logs ficam em `dev/hw/v1/build/integration/regression/`; a variável
+`NPU_REGRESSION_DIR` pode selecionar outro diretório.
+
+Para verificar a multiplicação de uma camada real, rode também:
+
+```bash
+bash dev/hw/v1/scripts/simulate_v0_conv.sh
+```
+
+O teste usa quatro janelas da imagem MNIST e os três filtros treinados de
+5 × 5 da primeira convolução da v0. Ele envia os dados ao sistema integrado,
+compara as 16 somas com uma referência Python e verifica a correção do ponto
+zero entre a imagem UINT8 da v0 e as entradas INT8 da v1. A correção é aplicada
+na referência do teste; ela ainda não é uma operação do hardware. O teste não
+executa o bias, as ativações, a rede completa nem YOLO.
+
+Para verificar a serialização, a referência numérica e a estrutura do ioctl
+do software no computador, sem uma placa conectada:
+
+```bash
+python3 -m unittest discover -s dev/sw/v1/tests -v
+```
 
 Para preparar o Block Design e exportar a descrição do hardware:
 
