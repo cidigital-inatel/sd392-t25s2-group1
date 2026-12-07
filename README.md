@@ -10,9 +10,19 @@
 
 ### Descrição
 
-Este repositório reúne o desenvolvimento de uma plataforma Edge-AI baseada na FPGA SoC ZCU102, integrando uma aplicação de referência em inteligência artificial, uma futura NPU parametrizável em RTL e software Linux embarcado. Como demonstração inicial, foi desenvolvida uma CNN em PyTorch para classificação do dataset MNIST, com 796 parâmetros treináveis e exportação dos pesos e vieses para 16 arquivos .mem em representação inteira de 8 bits.
+Este repositório reúne o desenvolvimento de uma plataforma Edge-AI na ZCU102 com aceleradores em RTL, software Linux embarcado e modelos de IA de referência. O piloto v0 usa uma CNN em PyTorch para classificar dígitos do MNIST, com 796 parâmetros exportados para 16 arquivos `.mem` de 8 bits. A v1 desenvolve uma NPU programável para executar operações de inferência.
 
-O treinamento e a exportação dos parâmetros estão disponíveis. A CNN de demonstração possui RTL simulado, implementação roteada e XSA com bitstream gerado no Vivado 2024.2, além de software preparado para PetaLinux 2024.2. A compilação dessa imagem Linux e o teste físico na ZCU102 ainda estão pendentes. A NPU parametrizável permanece como uma frente de desenvolvimento separada.
+### Plano de trabalho e cronograma
+
+O plano do TCC prevê 24 semanas de execução, de setembro de 2026 a fevereiro de 2027.
+
+| Marco | Situação em 06/12/2026 |
+| --- | --- |
+| Piloto MNIST v0 | XSA com bitstream gerado em 17/11/2026 no Vivado 2024.2. Build da imagem PetaLinux e validação na ZCU102 pendentes. |
+| NPU v1 | Projeto PS/PL com 16 PEs sintetizado e roteado no Vivado 2024.2. XSA com bitstream gerado em 06/12/2026. Build PetaLinux e teste do DMA na ZCU102 pendentes. |
+| Detecção por câmera | Prevista após a validação da NPU v1 na placa. |
+
+As metas, os prazos e as evidências estão no [plano de trabalho e cronograma](doc/plano-e-cronograma.md). Os guias de reprodução estão no [índice da documentação](doc/index.md).
 
 ### Piloto v0
 
@@ -20,7 +30,15 @@ O treinamento e a exportação dos parâmetros estão disponíveis. A CNN de dem
 - [`dev/hw/v0/`](dev/hw/v0/README.md) reúne RTL, testbench, projeto Vivado e scripts de síntese, implementação e exportação.
 - [`dev/sw/v0/`](dev/sw/v0/cnn_mnist/README.md) reúne a aplicação web, o driver, a integração Yocto e o passo a passo para gravar o SD e testar na ZCU102.
 
-Para integrar ao PetaLinux 2024.2, importe o [XSA do piloto](dev/hw/v0/releases/zcu102_cnn_mnist.xsa), que já contém o bitstream da ZCU102, e siga o [guia da placa](dev/sw/v0/cnn_mnist/README.md#1-gerar-a-imagem-no-pc-com-petalinux-20242). Os [checksums](dev/hw/v0/releases/SHA256SUMS) e [relatórios pós-roteamento](dev/hw/v0/releases/reports/) identificam o hardware usado nessa entrega.
+Para integrar ao PetaLinux 2024.2, importe o [XSA do piloto](dev/hw/v0/releases/zcu102_cnn_mnist.xsa) e siga o [guia da placa](dev/sw/v0/cnn_mnist/README.md#1-gerar-a-imagem-no-pc-com-petalinux-20242). Os [checksums](dev/hw/v0/releases/SHA256SUMS) e [relatórios pós-roteamento](dev/hw/v0/releases/reports/) identificam o hardware usado nessa entrega.
+
+### NPU v1
+
+A v1 é desenvolvida sob a liderança técnica de Hyago Vieira Lemes Barbosa Silva. O primeiro marco na ZCU102 é validar pelo Linux uma multiplicação de matrizes INT8 com acumuladores INT32 pelo caminho DDR → DMA → lógica programável → DMA → DDR.
+
+O [guia da integração ZCU102](dev/hw/v1/README.md) reúne a arquitetura, a
+simulação e a geração do XSA. As etapas até a detecção por câmera estão no
+[acompanhamento da v1](doc/plano-e-cronograma.md#integração-da-v1).
 
 ## Componentes / Colaboradores
 

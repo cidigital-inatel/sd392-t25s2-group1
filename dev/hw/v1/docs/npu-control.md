@@ -31,6 +31,7 @@ Parâmetros de configuração:
 | `INSTR_COUNT` | `32'd0` | Valor inicial do registrador de quantidade de instruções. Um valor acima da capacidade inicializa o registrador com zero. |
 | `C_S_AXI_ADDR_WIDTH` | `8` | Largura dos sinais de endereço AXI. |
 | `PROGRAM_ADDR_WIDTH` | `8` | Largura do endereço da memória de instruções. Use o mesmo valor no fetch e no scheduler. |
+| `ENABLE_INSTRUCTION_WRITES` | `0` | O módulo integrado habilita a janela de escrita do programa. |
 
 O reset é ativo em nível baixo por meio de `s_axi_aresetn`.
 
@@ -46,12 +47,19 @@ Os endereços abaixo são offsets em bytes.
 | `0x0C` | `CMD` | Escrita | Recebe os comandos `START`, limpeza de `DONE` e limpeza de `ERROR`. A leitura retorna zero. |
 | `0x10` | `STATUS` | Leitura | Bit 0 reflete `npu_busy`. O bit 1 informa o estado armazenado de `DONE`. |
 | `0x14` | `ERROR` | Leitura | Bits [7:0] retornam o código de erro armazenado. |
+| `0x400 + 4*i` | Instrução `i` | Escrita | Palavra de 16 bits, com `0 ≤ i < 256`. A leitura retorna zero. |
 
 ### 4.1 Registrador INSTR_COUNT (`0x08`)
 
 Com `PROGRAM_ADDR_WIDTH=8`, o registrador aceita valores de 0 a 256 e a saída `program_length` tem 9 bits. A cada escrita, o controlador combina os bytes habilitados por `WSTRB` com o valor atual e valida o resultado completo. Uma escrita acima de 256 preserva a contagem anterior e grava `0x81` em `ERROR`. O valor zero desabilita o início de uma execução.
 
 O fetch e o scheduler capturam a contagem no início do programa. Alterações durante uma execução configuram o próximo início.
+
+No projeto integrado, escreva `0x4100` na posição zero e selecione
+`INSTR_COUNT=1` para executar um pacote do tile. A janela de programa
+aceita escrita alinhada de 32 bits com `WSTRB[1:0]=2'b11` enquanto a NPU
+estiver livre. O reset invalida a posição zero até que o software a escreva
+novamente.
 
 ### 4.2 Registrador CMD (`0x0C`)
 
@@ -82,14 +90,17 @@ Os bits [7:0] armazenam o código de erro.
 | --- | --- |
 | `0x00` | Nenhum erro registrado. |
 | `0x01` a `0x0A` | Códigos do scheduler recebidos por `npu_error`. |
-| `0x80` | `START` solicitado enquanto a NPU está ocupada. |
+| `0x0B` | Instrução válida no formato geral e indisponível no projeto do tile. |
+| `0x0C` | O tile completou a transferência com erro. O primeiro word da resposta DMA contém o status detalhado. |
+| `0x80` | `START` ou escrita do programa enquanto a NPU está ocupada. |
 | `0x81` | Escrita de contagem acima da capacidade ou `START` com contagem zero. |
+| `0x82` | Escrita da instrução desalinhada ou com strobe incompleto, ou início sem escrita da posição zero após reset. |
 
 O controlador captura `npu_error` na subida de `npu_error_valid`. O software pode limpar o registro com `CMD[2]` enquanto `npu_error_valid` continua alto. Um novo evento precisa de outra subida. Se um erro novo e a limpeza ocorrerem no mesmo ciclo, o erro novo tem prioridade.
 
 ## 5. Respostas AXI4-Lite
 
-As transações aceitas recebem `OKAY`. Leituras em offsets fora do mapa retornam zero. Somente escritas em `INSTR_COUNT` e `CMD` afetam o controlador. O software verifica falhas de configuração e de início pelo registrador `ERROR`.
+As transações aceitas recebem `OKAY`. Leituras em offsets fora do mapa retornam zero. O software verifica falhas de configuração e de início pelo registrador `ERROR`.
 
 ## 6. Ligação ao scheduler e ao fetch
 
@@ -101,9 +112,14 @@ Os três módulos operam no mesmo clock e usam a mesma largura de endereço da m
 | `npu_ctrl.start` | `sched_disp.start` |
 | `sched_disp.fetch_start` e `sched_disp.fetch_abort` | `fetch_decoder_top.start` e `fetch_decoder_top.abort` |
 | `sched_disp.busy` e `sched_disp.done` | `npu_ctrl.npu_busy` e `npu_ctrl.npu_done` |
-| `sched_disp.error` e `sched_disp.err_code` estendido com zeros | `npu_ctrl.npu_error_valid` e `npu_ctrl.npu_error` |
+| `sched_disp.fetch_abort` e `sched_disp.err_code` estendido com zeros | `npu_ctrl.npu_error_valid` e `npu_ctrl.npu_error` |
 
-Antes de iniciar um programa, aguarde `BUSY=0`, confirme os eventos anteriores com `CMD=0x06` e carregue as instruções pelo caminho de escrita do fetch. Grave `INSTR_COUNT`, confira a contagem e `ERROR` e, então, escreva `CMD=0x01`. Acompanhe `DONE` ou `ERROR`. A integração no Vivado deve ligar a porta de escrita da memória de instruções ao caminho usado pelo software.
+Antes de iniciar um programa, aguarde `BUSY=0`, confirme os eventos
+anteriores com `CMD=0x06` e carregue a instrução em `0x400`. Grave
+`INSTR_COUNT` e confira a contagem e `ERROR`. Arme o DMA S2MM, arme o
+MM2S e escreva `CMD=0x01`. Acompanhe `DONE` ou `ERROR` e os dois canais
+DMA. Um timeout durante a transferência exige recuperar o DMA e acionar
+o GPIO de reset da NPU antes de iniciar outro pacote.
 
 ## 7. Simulação
 

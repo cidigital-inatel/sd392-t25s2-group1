@@ -59,6 +59,7 @@ module tb_sched_disp;
         .busy(busy), .done(done), .error(error), .err_code(err_code),
         .instr_valid(instr_valid), .instr_ready(instr_ready), .instr_data(instr_data),
         .u_ready(u_ready), .u_start(u_start), .u_op(u_op), .u_arg(u_arg), .u_done(u_done),
+        .u_failed(1'b0),
         .fetch_start(fetch_start), .fetch_abort(fetch_abort)
     );
 
