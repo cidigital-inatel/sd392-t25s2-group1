@@ -1,0 +1,85 @@
+{
+  "schema": 2,
+  "board": "ZCU102",
+  "part": "xczu9eg-ffvb1156-2-e",
+  "vivado": "2024.2",
+  "petalinux": "2024.2",
+  "input": {
+    "bytes": 784,
+    "shape": [
+      28,
+      28
+    ],
+    "dtype": "uint8",
+    "order": "row-major",
+    "background": 0
+  },
+  "output": {
+    "bytes": 1,
+    "classes": [
+      0,
+      9
+    ]
+  },
+  "dma": {
+    "mode": "simple",
+    "address_bits": 32,
+    "allocation_mask_bits": 32,
+    "register_base": "0xA0000000",
+    "arm_receive_before_send": true
+  },
+  "stream_reset": {
+    "register_base": "0xA0010000",
+    "gpio_bit": 0,
+    "active_low": true,
+    "resets": [
+      "cnn",
+      "input_fifo",
+      "output_fifo"
+    ]
+  },
+  "routed_timing_ns": {
+    "setup_wns": 3.35,
+    "hold_whs": 0.011,
+    "pulse_width_wpws": 3.5
+  },
+  "validation": {
+    "routed_drc_errors": 0,
+    "black_boxes": 0,
+    "unconstrained_internal_endpoints": 0,
+    "software_local_tests": "passed",
+    "driver_api_compile": "passed against Linux 6.8 headers on x86_64",
+    "petalinux_image_build": "pending",
+    "physical_board_test": "pending"
+  },
+  "weights_sha256": {
+    "conv1_bias.mem": "2beab1f21b5e8c9e427da5beec13934c6003c65a8733f8b7ea9b1448396f89cb",
+    "conv1_weight_1.mem": "5b002d7f3f60f5b1ba99dba23258887cc1eac42b7fea08aa433446922c2561da",
+    "conv1_weight_2.mem": "a82a0d59ae960514233d5140116d7cc6b286d43310dd57bf574cfda2e9ec4211",
+    "conv1_weight_3.mem": "b32b934dcbe3e0e1c9743cf743aca949a95977c319486c997c397a0a9686ff03",
+    "conv2_bias.mem": "daf4ef9989307deb40b039542aef07e22022769446060f49ac7be55aaad8fedc",
+    "conv2_weight_11.mem": "ad9069e4003ff797d81b28f056981db9802a12680d89548451dba290ffab8f9a",
+    "conv2_weight_12.mem": "023e245511be3592935a62c701bf04192e1ddb6f25fae9fd4d54c703b7a35f50",
+    "conv2_weight_13.mem": "71a47e83580f44e40fde1c22988216c3270f0664983b6bd6b23d60c6334610c3",
+    "conv2_weight_21.mem": "9bd759ce103c492b3e3288e76a2f8d35eeec09480a81229e43ebe76e8df9dd1c",
+    "conv2_weight_22.mem": "ddf701c747d16c56c9bd3aa0e2fa1cbc397b0b92b4a87133c3e55c9fabc11bda",
+    "conv2_weight_23.mem": "27f40c4f952f9f69533381d66bf3cfa122dcbc89a65a6724826981584bc8bec7",
+    "conv2_weight_31.mem": "a18d7e1bd1aeb9ece9fe70c80d2c1bdd6f218428c7dc3caceb834871e5d804f3",
+    "conv2_weight_32.mem": "cc4d589f204c260079e1e3940a7ad3ccb618d12df86167b0d91d1c9508fe417c",
+    "conv2_weight_33.mem": "d3df8650af09110e589d63dec1514854b0986c818e09245839b4107a58e1fa49",
+    "fc_bias.mem": "45c81b7468cd8a545bf1b98504bfadc074bdb8918681a6eb4a48bd18eff6dc2c",
+    "fc_weight.mem": "c941c010cd9d4b3ddca49d2c73ea4064b6cac817eb862ed720315c8efbc5680f"
+  },
+  "files_sha256": {
+    "zcu102_cnn_mnist.xsa": "486fca0be0c6b9a42fba7b30ac4b7e2bcbbb5f973a92db6b1268543353da28ba"
+  },
+  "board_commands": [
+    "cnn-mnist-test --self-test",
+    "systemctl enable --now cnn-mnist-web.service"
+  ],
+  "web_port": 8080,
+  "embedded_files_sha256": {
+    "zcu102_cnn_mnist.bit": "4abc95ea64b05654eed1e8d84ac18cf94670fa04f01db14fcee4f82a8175b3a7",
+    "mpsoc_preset.hwh": "854c5ae398f4f884c0ea6e9b50e805be05634ae2f887d70fbd22ef057cd4bf5e"
+  }
+}
