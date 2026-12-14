@@ -1,0 +1,198 @@
+import base64
+from http.client import HTTPResponse
+import io
+import json
+from pathlib import Path
+import struct
+import subprocess
+import sys
+import tempfile
+import unittest
+from unittest.mock import Mock, patch
+
+from PIL import Image, ImageDraw
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "app"))
+import infer
+import web
+from cpu_cnn import CpuCnn
+
+WEIGHTS = ROOT.parents[2] / "hw/v0/src/rtl/cnn_mnist"
+
+
+class InterfaceTests(unittest.TestCase):
+    def test_linux_abi_and_result(self):
+        self.assertEqual(infer.REQUEST.size, 792)
+        self.assertEqual(infer.INFER_IOCTL, 0xC3184E01)
+        pixels = bytes(range(256)) * 3 + bytes(range(16))
+        with tempfile.NamedTemporaryFile() as device:
+            def ioctl(fd, command, request, mutate):
+                self.assertEqual(command, 0xC3184E01)
+                self.assertEqual(bytes(request[:784]), pixels)
+                self.assertEqual(struct.unpack_from("=I", request, 788)[0], 1000)
+                request[784] = 7
+                return 0
+            with patch("fcntl.ioctl", side_effect=ioctl):
+                self.assertEqual(infer.infer(pixels, device.name), 7)
+
+    def test_invalid_size_does_not_open_device(self):
+        with self.assertRaises(ValueError):
+            infer.infer(bytes(783), "/missing-device")
+
+    def test_vectors_are_identical_to_rtl_inputs(self):
+        dev = ROOT.parents[2]
+        for name in ["1_0", "3_0"]:
+            rtl = dev / f"hw/v0/src/tb/cnn_mnist/{name}.mem"
+            pixels = bytes(int(s, 16) for s in rtl.read_text().split())
+            self.assertEqual((ROOT / f"app/vectors/{name}.bin").read_bytes(), pixels)
+            self.assertEqual(len(pixels), 784)
+
+    def test_board_self_test_checks_repeat_frames(self):
+        with patch("infer.infer", side_effect=[1, 3, 1, 3]) as backend:
+            results = infer.self_test("/dev/test", ROOT / "app/vectors")
+        self.assertEqual(len(results), 4)
+        self.assertEqual(backend.call_count, 4)
+        with patch("infer.infer", return_value=9):
+            with self.assertRaises(RuntimeError):
+                infer.self_test("/dev/test", ROOT / "app/vectors")
+
+
+class WebTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.cpu = CpuCnn(WEIGHTS)
+
+    @staticmethod
+    def png(image):
+        buffer = io.BytesIO()
+        image.save(buffer, format="PNG")
+        return "data:image/png;base64," + base64.b64encode(buffer.getvalue()).decode()
+
+    def test_blank_canvas_is_rejected(self):
+        with self.assertRaises(ValueError):
+            web.prepare_drawing(self.png(Image.new("L", (280, 280))))
+
+    def test_off_center_drawing_becomes_mnist_sized(self):
+        image = Image.new("L", (280, 280))
+        ImageDraw.Draw(image).line((30, 40, 30, 180), fill=255, width=14)
+        pixels = web.prepare_drawing(self.png(image))
+        self.assertEqual(len(pixels), 784)
+        total = sum(pixels)
+        self.assertGreater(total, 0)
+        cx = sum((i % 28) * v for i, v in enumerate(pixels)) / total
+        cy = sum((i // 28) * v for i, v in enumerate(pixels)) / total
+        self.assertLess(abs(cx - 13.5), 0.6)
+        self.assertLess(abs(cy - 13.5), 0.6)
+
+    def request_prediction(self, payload):
+        body = json.dumps(payload).encode()
+        headers = (f"POST /api/predict HTTP/1.1\r\nHost: localhost\r\n"
+                   f"Content-Length: {len(body)}\r\nConnection: close\r\n\r\n").encode()
+        connection = Mock()
+        connection.makefile.return_value = io.BytesIO(headers + body)
+        response_buffer = io.BytesIO()
+        connection.sendall.side_effect = response_buffer.write
+        web.make_handler("/missing-cnn-device", self.cpu.predict)(connection, ("127.0.0.1", 0), None)
+        response_source = Mock()
+        response_source.makefile.return_value = io.BytesIO(response_buffer.getvalue())
+        response = HTTPResponse(response_source)
+        response.begin()
+        return response.status, json.loads(response.read())
+
+    def test_cpu_matches_known_rtl_vectors(self):
+        for name, expected in (("1_0", 1), ("3_0", 3)):
+            with self.subTest(vector=name):
+                self.assertEqual(self.cpu.predict((ROOT / f"app/vectors/{name}.bin").read_bytes()),
+                                 expected)
+
+    def test_http_measures_both_backends_on_the_same_image(self):
+        drawing = Image.new("L", (280, 280))
+        ImageDraw.Draw(drawing).line((75, 35, 75, 245), fill=255, width=20)
+        with (patch.object(self.cpu, "predict", wraps=self.cpu.predict) as cpu,
+              patch("web.infer", return_value=8) as fpga,
+              patch("web.perf_counter_ns", side_effect=[1000, 2_001_000, 3_000_000, 3_250_000])):
+            status, data = self.request_prediction({"image": self.png(drawing)})
+        self.assertEqual(status, 200)
+        cpu_pixels = cpu.call_args.args[0]
+        fpga.assert_called_once_with(cpu_pixels, "/missing-cnn-device")
+        self.assertEqual(len(cpu_pixels), 784)
+        self.assertEqual(data["cpu"], {"prediction": self.cpu.predict(cpu_pixels), "elapsed_ms": 2.0})
+        self.assertEqual(data["fpga"], {"prediction": 8, "elapsed_ms": 0.25})
+        self.assertEqual(data["prediction"], 8)
+        self.assertEqual(data["backend"], "RTL")
+
+    def test_http_reports_unavailable_hardware_and_validates_input(self):
+        pixels = (ROOT / "app/vectors/3_0.bin").read_bytes()
+        status, data = self.request_prediction({"pixels": list(pixels)})
+        self.assertEqual(status, 503)
+        self.assertEqual(data["cpu"]["prediction"], 3)
+        self.assertGreaterEqual(data["cpu"]["elapsed_ms"], 0)
+        self.assertIsNone(data["fpga"])
+        self.assertIn("error", data)
+
+        status, data = self.request_prediction({"pixels": [False] * 784})
+        self.assertEqual(status, 400)
+        self.assertIn("error", data)
+        self.assertNotIn("cpu", data)
+
+
+class InstallTests(unittest.TestCase):
+    def test_installer_preserves_configuration_and_is_idempotent(self):
+        with tempfile.TemporaryDirectory() as directory:
+            project = Path(directory)
+            meta = project / "project-spec/meta-user"
+            config = project / "project-spec/configs/config"
+            config.parent.mkdir(parents=True)
+            config.write_text("CONFIG_EXISTING=y\n")
+            dt = meta / "recipes-bsp/device-tree/files/system-user.dtsi"
+            dt.parent.mkdir(parents=True)
+            dt.write_text('/include/ "system-conf.dtsi"\n/ { };\n')
+            for _ in range(2):
+                subprocess.run(["bash", str(ROOT / "install_in_petalinux.sh"), str(project)], check=True, capture_output=True)
+            self.assertEqual(config.read_text(), "CONFIG_EXISTING=y\n")
+            self.assertEqual(dt.read_text().count('/include/ "cnn-mnist.dtsi"'), 1)
+            self.assertEqual((meta / "conf/petalinuxbsp.conf").read_text().count("IMAGE_INSTALL:append"), 1)
+            self.assertIn('IMAGE_INSTALL:append = " cnn-mnist-dma cnn-mnist-app"',
+                          (meta / "conf/petalinuxbsp.conf").read_text())
+            self.assertNotIn("kernel-module-cnn-mnist-dma", (meta / "conf/petalinuxbsp.conf").read_text())
+            self.assertEqual((meta / "conf/petalinuxbsp.conf").read_text().count('BB_NUMBER_THREADS = "1"'), 1)
+            self.assertEqual((meta / "conf/petalinuxbsp.conf").read_text().count('PARALLEL_MAKE = "-j 1"'), 1)
+            app = meta / "recipes-apps/cnn-mnist-app/files"
+            self.assertTrue((app / "vectors/1_0.bin").is_file())
+            self.assertTrue((app / "cnn-mnist-web.init").is_file())
+            self.assertTrue((app / "cpu_cnn.py").is_file())
+            self.assertEqual(len(list((app / "weights").glob("*.mem"))), 16)
+            self.assertEqual(CpuCnn(app / "weights").predict((app / "vectors/1_0.bin").read_bytes()), 1)
+
+    def test_installer_replaces_legacy_image_install(self):
+        with tempfile.TemporaryDirectory() as directory:
+            project = Path(directory)
+            meta = project / "project-spec/meta-user"
+            config = project / "project-spec/configs/config"
+            config.parent.mkdir(parents=True)
+            config.write_text("CONFIG_EXISTING=y\n")
+            dt = meta / "recipes-bsp/device-tree/files/system-user.dtsi"
+            dt.parent.mkdir(parents=True)
+            dt.write_text('/include/ "system-conf.dtsi"\n/ { };\n')
+            bsp = meta / "conf/petalinuxbsp.conf"
+            bsp.parent.mkdir(parents=True)
+            bsp.write_text('MY_SETTING = "1"\n\n'
+                           'IMAGE_INSTALL:append = " kernel-module-cnn-mnist-dma cnn-mnist-app"\n')
+            subprocess.run(["bash", str(ROOT / "install_in_petalinux.sh"), str(project)], check=True, capture_output=True)
+            text = bsp.read_text()
+            self.assertIn('MY_SETTING = "1"', text)
+            self.assertNotIn("kernel-module-cnn-mnist-dma", text)
+            self.assertEqual(text.count("IMAGE_INSTALL:append"), 1)
+            self.assertIn('IMAGE_INSTALL:append = " cnn-mnist-dma cnn-mnist-app"', text)
+
+
+class RecipeTests(unittest.TestCase):
+    def test_app_recipe_builds_after_the_module(self):
+        recipe = (ROOT / "petalinux/cnn-mnist-app_1.0.bb").read_text()
+        self.assertIn('DEPENDS = "cnn-mnist-dma"', recipe)
+        self.assertIn("kernel-module-cnn-mnist-dma", recipe)  # dependencia de execucao
+
+
+if __name__ == "__main__":
+    unittest.main()
