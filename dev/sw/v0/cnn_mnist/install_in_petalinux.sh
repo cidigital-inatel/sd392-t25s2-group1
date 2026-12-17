@@ -48,7 +48,16 @@ append_once "$dt_files/system-user.dtsi" '/include/ "cnn-mnist.dtsi"'
 append_once "$meta_dir/recipes-bsp/device-tree/device-tree.bbappend" 'SRC_URI += "file://cnn-mnist.dtsi"'
 append_once "$kernel_dir/linux-xlnx_%.bbappend" 'SRC_URI += "file://cnn-mnist.cfg"'
 append_once "$kernel_dir/linux-xlnx_%.bbappend" 'FILESEXTRAPATHS:prepend := "${THISDIR}/${PN}:"'
-append_once "$meta_dir/conf/petalinuxbsp.conf" 'IMAGE_INSTALL:append = " kernel-module-cnn-mnist-dma cnn-mnist-app"'
+# O IMAGE_INSTALL usa o nome do recipe (cnn-mnist-dma), nao o do pacote
+# kernel-module-cnn-mnist-dma: o BitBake so conhece o nome do pacote depois de
+# compilar o .ko, entao o recipe do modulo nunca seria construido e o do_rootfs
+# falharia com "Unable to find a match: kernel-module-cnn-mnist-dma".
+# Remove a linha gravada por versoes anteriores deste instalador.
+if [[ -f "$meta_dir/conf/petalinuxbsp.conf" ]]; then
+    sed -i '/^IMAGE_INSTALL:append = " kernel-module-cnn-mnist-dma cnn-mnist-app"$/d' \
+        "$meta_dir/conf/petalinuxbsp.conf"
+fi
+append_once "$meta_dir/conf/petalinuxbsp.conf" 'IMAGE_INSTALL:append = " cnn-mnist-dma cnn-mnist-app"'
 # Keep the first board image within the same WSL memory budget as the hardware build.
 append_once "$meta_dir/conf/petalinuxbsp.conf" 'BB_NUMBER_THREADS = "1"'
 append_once "$meta_dir/conf/petalinuxbsp.conf" 'PARALLEL_MAKE = "-j 1"'

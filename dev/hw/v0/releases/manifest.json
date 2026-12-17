@@ -24,7 +24,7 @@
   "dma": {
     "mode": "simple",
     "address_bits": 32,
-    "allocation_mask_bits": 31,
+    "allocation_mask_bits": 32,
     "register_base": "0xA0000000",
     "arm_receive_before_send": true
   },
@@ -81,5 +81,11 @@
   "embedded_files_sha256": {
     "zcu102_cnn_mnist.bit": "4abc95ea64b05654eed1e8d84ac18cf94670fa04f01db14fcee4f82a8175b3a7",
     "mpsoc_preset.hwh": "854c5ae398f4f884c0ea6e9b50e805be05634ae2f887d70fbd22ef057cd4bf5e"
+  },
+  "reference_image_validation": {
+    "source": "PR #6, 745d288, Teste_Final_V0",
+    "date": "2026-12-10",
+    "petalinux_image_build": "passed (PetaLinux 2024.2 no WSL2, projeto criado só pelo XSA)",
+    "physical_board_test": "passed (ZCU102, 2026-12-10: probe do driver com máscara de 32 bits, rootfs EXT4 no SD, --self-test classes 1,3,1,3, /health device_present true)"
   }
 }

@@ -14,13 +14,17 @@ para a ZCU102 é conduzido por Hyago Vieira Lemes Barbosa Silva, no G1-CIDigital
 | Síntese, implementação, roteamento e bitstream no Vivado 2024.2 | Concluídos em 17/11/2026 |
 | Timing após roteamento a 100 MHz | WNS +3,350 ns; WHS +0,011 ns |
 | DRC após roteamento | Sem erros ou black boxes; avisos preservados nos relatórios |
-| Testes locais de protocolo, imagens, comparação CPU/FPGA e instalador | Dez testes passaram, com a interface do hardware simulada nos testes HTTP |
+| Testes locais de protocolo, imagens, comparação CPU/FPGA e instalador | Verificados com a interface do hardware simulada nos testes HTTP |
 | Compilação do módulo para verificar a API Linux | Passou com headers Linux 6.8 em x86_64 |
-| Compilação desta integração no PetaLinux 2024.2 | Pendente na máquina da equipe |
-| Boot, DMA e classificação na ZCU102 física | Pendentes; placa indisponível durante a preparação |
+| Compilação da imagem de referência no PetaLinux 2024.2 | Concluída (WSL2, projeto criado só pelo XSA); ver [docs/petalinux-build.md](docs/petalinux-build.md) |
+| Boot no QEMU, device tree, drivers e CNN em Python | Conferidos; o probe do driver exigiu a máscara de DMA de 32 bits (a PL não é emulada) |
+| Boot, DMA e classificação na ZCU102 física | Validados em 2026-12-10: `probe` do driver, rootfs EXT4 no SD, `--self-test` com classes 1, 3, 1, 3 e `/health` com `device_present: true` e interface web no navegador com a CPU e a FPGA concordando; ver [docs/petalinux-build.md](docs/petalinux-build.md) |
 
-A entrega está preparada para integração. O build PetaLinux vai verificar o
-módulo para o kernel ARM64. A simulação cobre duas imagens conhecidas.
+A equipe registrou os resultados de PetaLinux, QEMU e placa na
+[contribuição original do PR #6](https://github.com/cidigital-inatel/sd392-t25s2-group1/pull/6).
+A revisão atual mantém o XSA e acrescenta uma verificação de endereço no
+driver DMA32. Ainda falta gerar a imagem com essa verificação e repetir
+o teste físico. A simulação RTL cobre duas imagens conhecidas.
 
 ## Como foi construída
 
@@ -72,7 +76,7 @@ O script `dev/hw/v0/src/tcl/finalize_zcu102_cnn_mnist.tcl` executa quatro etapas
 | Reset da CNN/FIFOs | GPIO em `0xA0010000`, bit 0: `0` reinicia, `1` libera |
 | Entrada | 784 bytes `uint8`, imagem 28 × 28, em ordem de linhas |
 | Saída | Um byte com classe de 0 a 9 |
-| Memória DMA | Buffers abaixo de 2 GiB, conforme o mapa de DDR acessível pela PL |
+| Memória DMA | Alocação com máscara de 32 bits. O driver verifica que o último byte de cada buffer está na DDR acessível pela PL, até `0x7fffffff` |
 
 O device tree associa o DMA ao driver desta aplicação. Mantenha este driver
 como o único controlador do DMA.
@@ -97,6 +101,10 @@ Mantenha localmente os resultados regeneráveis, como caches, checkpoints, logs,
 `images/linux/`. O `BOOT.BIN` e a imagem do SD são gerados no passo 1.
 
 ## 1. Gerar a imagem no PC com PetaLinux 2024.2
+
+> Atalho: `scripts/build_petalinux.sh` faz este passo (projeto pelo XSA, rootfs EXT4, integração, build, `BOOT.BIN` e `.wic`),
+> `scripts/verify_image.sh` confere a imagem e `scripts/qemu_boot.sh` sobe o QEMU. Veja
+> [docs/petalinux-build.md](docs/petalinux-build.md).
 
 Use o projeto ZCU102 2024.2 da equipe. Em um ambiente novo, use o BSP
 **ZCU102 2024.2** da AMD e crie o projeto em um diretório de trabalho no Linux
@@ -144,8 +152,9 @@ bash "$SW/install_in_petalinux.sh" "$PLNX" &&
 
 O instalador acrescenta o módulo, a aplicação e o ajuste do device tree.
 Ele pode ser executado novamente e configura uma tarefa por vez no BitBake e
-no Make. Se a equipe usa os scripts da branch `embedded-sw`, importe o mesmo
-XSA e execute esse instalador no projeto gerado antes de compilar.
+no Make. Para automatizar a importação, a instalação e o empacotamento, use
+[`scripts/build_petalinux.sh`](scripts/build_petalinux.sh) conforme o
+[roteiro de build e verificação](docs/petalinux-build.md#scripts).
 
 Após o build terminar com sucesso, gere o `BOOT.BIN` e a imagem de SD a partir
 desse mesmo projeto. O comando `unzip -p` copia somente o bitstream de dentro

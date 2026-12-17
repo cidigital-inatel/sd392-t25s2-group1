@@ -109,9 +109,10 @@ class WebTests(unittest.TestCase):
     def test_http_measures_both_backends_on_the_same_image(self):
         drawing = Image.new("L", (280, 280))
         ImageDraw.Draw(drawing).line((75, 35, 75, 245), fill=255, width=20)
-        with (patch.object(self.cpu, "predict", wraps=self.cpu.predict) as cpu,
-              patch("web.infer", return_value=8) as fpga,
-              patch("web.perf_counter_ns", side_effect=[1000, 2_001_000, 3_000_000, 3_250_000])):
+        clock = patch("web.perf_counter_ns", side_effect=[1000, 2_001_000, 3_000_000, 3_250_000])
+        cpu_patch = patch.object(self.cpu, "predict", wraps=self.cpu.predict)
+        fpga_patch = patch("web.infer", return_value=8)
+        with clock, cpu_patch as cpu, fpga_patch as fpga:
             status, data = self.request_prediction({"image": self.png(drawing)})
         self.assertEqual(status, 200)
         cpu_pixels = cpu.call_args.args[0]
@@ -153,6 +154,9 @@ class InstallTests(unittest.TestCase):
             self.assertEqual(config.read_text(), "CONFIG_EXISTING=y\n")
             self.assertEqual(dt.read_text().count('/include/ "cnn-mnist.dtsi"'), 1)
             self.assertEqual((meta / "conf/petalinuxbsp.conf").read_text().count("IMAGE_INSTALL:append"), 1)
+            self.assertIn('IMAGE_INSTALL:append = " cnn-mnist-dma cnn-mnist-app"',
+                          (meta / "conf/petalinuxbsp.conf").read_text())
+            self.assertNotIn("kernel-module-cnn-mnist-dma", (meta / "conf/petalinuxbsp.conf").read_text())
             self.assertEqual((meta / "conf/petalinuxbsp.conf").read_text().count('BB_NUMBER_THREADS = "1"'), 1)
             self.assertEqual((meta / "conf/petalinuxbsp.conf").read_text().count('PARALLEL_MAKE = "-j 1"'), 1)
             app = meta / "recipes-apps/cnn-mnist-app/files"
@@ -161,6 +165,35 @@ class InstallTests(unittest.TestCase):
             self.assertTrue((app / "cpu_cnn.py").is_file())
             self.assertEqual(len(list((app / "weights").glob("*.mem"))), 16)
             self.assertEqual(CpuCnn(app / "weights").predict((app / "vectors/1_0.bin").read_bytes()), 1)
+
+    def test_installer_replaces_legacy_image_install(self):
+        with tempfile.TemporaryDirectory() as directory:
+            project = Path(directory)
+            meta = project / "project-spec/meta-user"
+            config = project / "project-spec/configs/config"
+            config.parent.mkdir(parents=True)
+            config.write_text("CONFIG_EXISTING=y\n")
+            dt = meta / "recipes-bsp/device-tree/files/system-user.dtsi"
+            dt.parent.mkdir(parents=True)
+            dt.write_text('/include/ "system-conf.dtsi"\n/ { };\n')
+            bsp = meta / "conf/petalinuxbsp.conf"
+            bsp.parent.mkdir(parents=True)
+            bsp.write_text('MY_SETTING = "1"\n\n'
+                           'IMAGE_INSTALL:append = " kernel-module-cnn-mnist-dma cnn-mnist-app"\n')
+            subprocess.run(["bash", str(ROOT / "install_in_petalinux.sh"), str(project)], check=True, capture_output=True)
+            text = bsp.read_text()
+            self.assertIn('MY_SETTING = "1"', text)
+            self.assertNotIn("kernel-module-cnn-mnist-dma", text)
+            self.assertEqual(text.count("IMAGE_INSTALL:append"), 1)
+            self.assertIn('IMAGE_INSTALL:append = " cnn-mnist-dma cnn-mnist-app"', text)
+
+
+class RecipeTests(unittest.TestCase):
+    def test_app_recipe_builds_after_the_module(self):
+        recipe = (ROOT / "petalinux/cnn-mnist-app_1.0.bb").read_text()
+        self.assertIn('DEPENDS = "cnn-mnist-dma"', recipe.splitlines())
+        runtime = next(line for line in recipe.splitlines() if line.startswith("RDEPENDS:${PN} = "))
+        self.assertIn("kernel-module-cnn-mnist-dma", runtime.split('"')[1].split())
 
 
 if __name__ == "__main__":

@@ -5,6 +5,8 @@ SRC_URI = "file://infer.py file://cpu_cnn.py file://web.py file://index.html fil
            file://vectors file://weights \
            file://cnn-mnist-test file://cnn-mnist-web.service file://cnn-mnist-web.init file://99-cnn-mnist.rules"
 S = "${WORKDIR}"
+# Garante que o recipe do modulo seja construido antes do app.
+DEPENDS = "cnn-mnist-dma"
 inherit systemd update-rc.d
 RDEPENDS:${PN} = "python3-core python3-modules python3-pillow kernel-module-cnn-mnist-dma"
 SYSTEMD_SERVICE:${PN} = "cnn-mnist-web.service"
