@@ -93,7 +93,7 @@ def write_release(build, release, weights):
         "petalinux": "2024.2",
         "input": {"bytes": 784, "shape": [28, 28], "dtype": "uint8", "order": "row-major", "background": 0},
         "output": {"bytes": 1, "classes": [0, 9]},
-        "dma": {"mode": "simple", "address_bits": 32, "allocation_mask_bits": 31,
+        "dma": {"mode": "simple", "address_bits": 32, "allocation_mask_bits": 32,
                 "register_base": "0xA0000000", "arm_receive_before_send": True},
         "stream_reset": {"register_base": "0xA0010000", "gpio_bit": 0, "active_low": True,
                          "resets": ["cnn", "input_fifo", "output_fifo"]},

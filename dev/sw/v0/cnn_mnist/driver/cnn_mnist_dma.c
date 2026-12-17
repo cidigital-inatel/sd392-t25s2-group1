@@ -29,6 +29,7 @@
 #define DMA_RESET BIT(2)
 #define DMA_IOC BIT(12)
 #define DMA_ERRORS (BIT(4) | BIT(5) | BIT(6))
+#define CNN_DDR_LAST_ADDR DMA_BIT_MASK(31)
 
 struct cnn_device {
     void __iomem *regs;
@@ -211,8 +212,13 @@ static int cnn_probe(struct platform_device *pdev)
     ret = clk_bulk_prepare_enable(cnn->num_clocks, cnn->clocks);
     if (ret)
         goto free_context;
-    /* The PL master address map exposes DDR only below 2 GiB. */
-    ret = dma_set_mask_and_coherent(&pdev->dev, DMA_BIT_MASK(31));
+    /*
+     * The PL master address map exposes DDR only below 2 GiB. The PetaLinux
+     * kernel is built without ZONE_DMA, so a mask narrower than 32 bits is
+     * rejected with -EIO. Use DMA32 for allocation and check that both
+     * buffers are still within the low DDR window in the released XSA.
+     */
+    ret = dma_set_mask_and_coherent(&pdev->dev, DMA_BIT_MASK(32));
     if (ret)
         goto disable_clocks;
     cnn->tx = dma_alloc_coherent(&pdev->dev, CNN_MNIST_PIXELS,
@@ -220,6 +226,11 @@ static int cnn_probe(struct platform_device *pdev)
     cnn->rx = dma_alloc_coherent(&pdev->dev, 1, &cnn->rx_dma, GFP_KERNEL);
     if (!cnn->tx || !cnn->rx) {
         ret = -ENOMEM;
+        goto free_buffers;
+    }
+    if (cnn->tx_dma > CNN_DDR_LAST_ADDR - (CNN_MNIST_PIXELS - 1) ||
+        cnn->rx_dma > CNN_DDR_LAST_ADDR) {
+        ret = dev_err_probe(&pdev->dev, -ERANGE, "DMA buffers outside low DDR\n");
         goto free_buffers;
     }
     ret = cnn_reset(cnn);
