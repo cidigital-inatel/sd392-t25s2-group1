@@ -1,4 +1,5 @@
 import base64
+import errno
 from http.client import HTTPResponse
 import io
 import json
@@ -58,6 +59,34 @@ class InterfaceTests(unittest.TestCase):
                 infer.self_test("/dev/test", ROOT / "app/vectors")
 
 
+class CameraInterfaceTests(unittest.TestCase):
+    def test_capture_abi(self):
+        self.assertEqual(infer.CAPTURE.size, 796)
+        self.assertEqual(infer.CAPTURE_IOCTL, 0xC31C4E02)
+        self.assertEqual(infer.STATUS_IOCTL, 0x80044E03)
+        with tempfile.NamedTemporaryFile() as device:
+            def ioctl(fd, command, request, mutate):
+                self.assertEqual(command, 0xC31C4E02)
+                self.assertEqual(bytes(request[785:788]), bytes([12, 7, 40]))
+                self.assertEqual(struct.unpack_from("=I", request, 792)[0], 1000)
+                request[:784] = bytes([5]) * 784
+                request[784] = 3
+                struct.pack_into("=I", request, 788, 0xCD280903)
+                return 0
+            with patch("fcntl.ioctl", side_effect=ioctl):
+                pixels, prediction, status = infer.capture(device.name, flags=infer.MIRROR | infer.FLIP)
+        self.assertEqual((pixels, prediction), (bytes([5]) * 784, 3))
+        self.assertEqual(status, {"ready": True, "id_ok": True, "nack": False, "low_contrast": False,
+                                  "bad_frame": False, "frames": 9, "y_min": 0x28, "y_max": 0xCD})
+
+    def test_timeout_names_the_wiring_to_check(self):
+        timeout = OSError(errno.ETIMEDOUT, "timeout")
+        for value, expected in ((0x01, "SIOD"), (0x23, "PCLK"), (0x03, "VSYNC")):
+            with patch("infer.camera_status", return_value=infer.decode_status(value)):
+                self.assertIn(expected, infer.explain_camera_error(timeout))
+        self.assertIn("não tem", infer.explain_camera_error(OSError(errno.EOPNOTSUPP, "")))
+
+
 class WebTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -85,9 +114,9 @@ class WebTests(unittest.TestCase):
         self.assertLess(abs(cx - 13.5), 0.6)
         self.assertLess(abs(cy - 13.5), 0.6)
 
-    def request_prediction(self, payload):
+    def request_prediction(self, payload, path="/api/predict"):
         body = json.dumps(payload).encode()
-        headers = (f"POST /api/predict HTTP/1.1\r\nHost: localhost\r\n"
+        headers = (f"POST {path} HTTP/1.1\r\nHost: localhost\r\n"
                    f"Content-Length: {len(body)}\r\nConnection: close\r\n\r\n").encode()
         connection = Mock()
         connection.makefile.return_value = io.BytesIO(headers + body)
@@ -137,6 +166,37 @@ class WebTests(unittest.TestCase):
         self.assertNotIn("cpu", data)
 
 
+    def test_camera_frame_is_centered_before_comparison(self):
+        # O digito 3 reduzido e encostado no canto: so e reconhecido depois de centralizado.
+        digit = Image.frombytes("L", (28, 28), (ROOT / "app/vectors/3_0.bin").read_bytes())
+        frame = Image.new("L", (28, 28))
+        frame.paste(digit.resize((20, 20)), (0, 0))
+        status = infer.decode_status(0xCD280003)
+        with (patch("web.capture", return_value=(frame.tobytes(), 5, status)) as capture,
+              patch("web.infer", side_effect=lambda pixels, device: self.cpu.predict(pixels))):
+            code, data = self.request_prediction({"classify": True, "rotate": True}, "/api/camera")
+        self.assertEqual(code, 200)
+        capture.assert_called_once_with("/missing-cnn-device", flags=infer.MIRROR | infer.FLIP, floor=7)
+        self.assertEqual(base64.b64decode(data["frame"]), frame.tobytes())
+        self.assertEqual(data["direct_prediction"], 5)
+        self.assertEqual((data["cpu"]["prediction"], data["fpga"]["prediction"]), (3, 3))
+
+    def test_camera_preview_and_failures(self):
+        blank = (bytes(784), 1, infer.decode_status(0xCDC80013))
+        with patch("web.capture", return_value=blank), patch("web.infer") as fpga:
+            code, data = self.request_prediction({}, "/api/camera")
+            self.assertEqual((code, data["direct_prediction"]), (200, None))
+            code, data = self.request_prediction({"classify": True}, "/api/camera")
+            self.assertEqual(code, 422)
+            fpga.assert_not_called()
+            for bad in ({"floor": 11}, {"floor": True}, {"rotate": 1}):
+                self.assertEqual(self.request_prediction(bad, "/api/camera")[0], 400)
+        with patch("web.capture", side_effect=OSError(errno.EOPNOTSUPP, "")):
+            code, data = self.request_prediction({}, "/api/camera")
+        self.assertEqual(code, 503)
+        self.assertIn("OV7670", data["error"])
+
+
 class InstallTests(unittest.TestCase):
     def test_installer_preserves_configuration_and_is_idempotent(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -155,6 +215,17 @@ class InstallTests(unittest.TestCase):
             self.assertEqual((meta / "conf/petalinuxbsp.conf").read_text().count("IMAGE_INSTALL:append"), 1)
             self.assertEqual((meta / "conf/petalinuxbsp.conf").read_text().count('BB_NUMBER_THREADS = "1"'), 1)
             self.assertEqual((meta / "conf/petalinuxbsp.conf").read_text().count('PARALLEL_MAKE = "-j 1"'), 1)
+            # A camera e opcional e pode ser retirada ao voltar para o XSA da v0.
+            bbappend = meta / "recipes-bsp/device-tree/device-tree.bbappend"
+            original = (dt.read_text().split(), bbappend.read_text().split())
+            self.assertNotIn("ov7670", dt.read_text())
+            for _ in range(2):
+                subprocess.run(["bash", str(ROOT / "install_in_petalinux.sh"), "--ov7670", str(project)], check=True, capture_output=True)
+            self.assertEqual(dt.read_text().count("cnn-mnist-ov7670.dtsi"), 1)
+            self.assertEqual(bbappend.read_text().count("cnn-mnist-ov7670.dtsi"), 1)
+            self.assertTrue((dt.parent / "cnn-mnist-ov7670.dtsi").is_file())
+            subprocess.run(["bash", str(ROOT / "install_in_petalinux.sh"), str(project)], check=True, capture_output=True)
+            self.assertEqual((dt.read_text().split(), bbappend.read_text().split()), original)
             app = meta / "recipes-apps/cnn-mnist-app/files"
             self.assertTrue((app / "vectors/1_0.bin").is_file())
             self.assertTrue((app / "cnn-mnist-web.init").is_file())

@@ -20,6 +20,14 @@
   .result h2 { margin:0 0 8px; font-size:1rem; }
   .result strong { font-size:1.25rem; }
   .result p { margin:4px 0 0; font-variant-numeric:tabular-nums; }
+  .camera { margin-top:32px; border-top:1px solid #3f5867; }
+  .camera h2 { margin-bottom:4px; }
+  .views { display:flex; flex-wrap:wrap; gap:16px; }
+  .views figure { margin:16px 0; }
+  .views canvas { width:196px; margin:0 0 8px; image-rendering:pixelated; }
+  .views figcaption { color:#b7c4cf; font-size:.875rem; }
+  .camera label { display:block; margin:10px 0; }
+  .camera button { margin:8px 8px 0 0; }
   .timing-note { font-size:.875rem; }
 </style>
 <main>
@@ -42,10 +50,24 @@
     </div>
   </section>
   <p class="timing-note">A medição da FPGA inclui driver e DMA. Os tempos começam com a imagem já preparada.</p>
+  <section class="camera" id="camera" hidden>
+    <h2>Câmera OV7670</h2>
+    <p>Escreva um dígito grande com caneta grossa em papel branco e enquadre só o papel.</p>
+    <div class="views">
+      <figure><canvas id="frame" width="28" height="28"></canvas><figcaption>Imagem da câmera</figcaption></figure>
+      <figure><canvas id="centered" width="28" height="28"></canvas><figcaption>Enviada à CNN, centralizada</figcaption></figure>
+    </div>
+    <label><input type="checkbox" id="live"> Imagem ao vivo</label>
+    <label><input type="checkbox" id="rotate"> Girar 180°</label>
+    <label><input type="checkbox" id="bright-ink"> Traço claro em fundo escuro</label>
+    <label>Remoção de fundo <input type="range" id="floor" min="0" max="10" value="7"></label>
+    <button id="capture">Capturar e comparar</button>
+    <output id="camera-result" aria-live="polite"></output>
+  </section>
 </main>
 <script>
-  const canvas = document.querySelector('canvas'), ctx = canvas.getContext('2d');
-  const result = document.querySelector('output'), button = document.querySelector('#predict');
+  const canvas = document.querySelector('#drawing'), ctx = canvas.getContext('2d');
+  const result = document.querySelector('#result'), button = document.querySelector('#predict');
   const clearButton = document.querySelector('#clear');
   const milliseconds = new Intl.NumberFormat('pt-BR', {
     minimumFractionDigits: 3,
@@ -98,5 +120,67 @@
     finally { button.disabled = clearButton.disabled = false; }
   };
   clear();
+
+  const $ = id => document.getElementById(id);
+  let cameraBusy = false;
+
+  function paint(id, encoded) {
+    const target = $(id).getContext('2d'), image = target.createImageData(28, 28);
+    const bytes = encoded ? atob(encoded) : '';
+    for (let i = 0; i < 784; i++) {
+      image.data.fill(encoded ? bytes.charCodeAt(i) : 0, 4 * i, 4 * i + 3);
+      image.data[4 * i + 3] = 255;
+    }
+    target.putImageData(image, 0, 0);
+  }
+
+  async function useCamera(classify) {
+    cameraBusy = true;
+    try {
+      const response = await fetch('/api/camera', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({classify, rotate: $('rotate').checked,
+          bright_ink: $('bright-ink').checked, floor: Number($('floor').value)})
+      });
+      const data = await response.json();
+      if (data.frame) paint('frame', data.frame);
+      if (classify) {
+        paint('centered', data.centered);
+        show('cpu', data.cpu);
+        show('fpga', data.fpga);
+      }
+      if (!response.ok) throw Error(data.error);
+      $('camera-result').textContent = classify
+        ? 'Classe ' + data.prediction + ' na FPGA. Sem centralizar, a FPGA daria ' + data.direct_prediction + '.'
+        : data.camera.low_contrast ? 'Pouco contraste: nenhum dígito visível.' : '';
+      return true;
+    } catch (e) {
+      $('camera-result').textContent = e.message;
+      return false;
+    } finally { cameraBusy = false; }
+  }
+
+  async function live() {
+    while ($('live').checked) {
+      if (!cameraBusy && !$('capture').disabled && !await useCamera(false)) $('live').checked = false;
+      await new Promise(done => setTimeout(done, 200));
+    }
+  }
+
+  $('live').onchange = () => { if ($('live').checked) live(); };
+  $('capture').onclick = async () => {
+    $('capture').disabled = true;
+    $('live').checked = false;     // mantem na tela o quadro classificado
+    while (cameraBusy) await new Promise(done => setTimeout(done, 50));
+    resetResults('Resultado da câmera:');
+    $('camera-result').textContent = 'Capturando…';
+    await useCamera(true);
+    $('capture').disabled = false;
+  };
+  paint('frame');
+  paint('centered');
+  // A secao so aparece quando o hardware carregado tem a camera.
+  fetch('/api/camera').then(response => { $('camera').hidden = !response.ok; }).catch(() => {});
 </script>
 </html>

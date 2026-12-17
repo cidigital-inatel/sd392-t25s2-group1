@@ -19,6 +19,7 @@ O plano do TCC prevê 24 semanas de execução, de setembro de 2026 a fevereiro 
 | Marco | Situação em 06/12/2026 |
 | --- | --- |
 | Piloto MNIST v0 | XSA com bitstream gerado em 17/11/2026 no Vivado 2024.2. Build da imagem PetaLinux e validação na ZCU102 pendentes. |
+| Câmera OV7670 na v0 | RTL, driver e página integrados e verificados em simulação. Síntese no Vivado e teste na ZCU102 pendentes. |
 | NPU v1 | Projeto PS/PL com 16 PEs sintetizado e roteado no Vivado 2024.2. XSA com bitstream gerado em 06/12/2026. Build PetaLinux e teste do DMA na ZCU102 pendentes. |
 | Detecção por câmera | Prevista após a validação da NPU v1 na placa. |
 
@@ -31,6 +32,8 @@ As metas, os prazos e as evidências estão no [plano de trabalho e cronograma](
 - [`dev/sw/v0/`](dev/sw/v0/cnn_mnist/README.md) reúne a aplicação web, o driver, a integração Yocto e o passo a passo para gravar o SD e testar na ZCU102.
 
 Para integrar ao PetaLinux 2024.2, importe o [XSA do piloto](dev/hw/v0/releases/zcu102_cnn_mnist.xsa) e siga o [guia da placa](dev/sw/v0/cnn_mnist/README.md#1-gerar-a-imagem-no-pc-com-petalinux-20242). Os [checksums](dev/hw/v0/releases/SHA256SUMS) e [relatórios pós-roteamento](dev/hw/v0/releases/reports/) identificam o hardware usado nessa entrega.
+
+A [câmera OV7670](dev/sw/v0/cnn_mnist/README.md#câmera-ov7670-opcional) é opcional na v0 e usa um XSA próprio.
 
 ### NPU v1
 

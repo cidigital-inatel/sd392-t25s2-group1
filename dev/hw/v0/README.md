@@ -8,6 +8,8 @@ A implementação de 17/11/2026 concluiu roteamento e bitstream, sem black boxes
 
 O [guia da CNN AXI4-Stream](src/rtl/cnn_mnist/README.md) descreve as conexões com os FIFOs do Block Design, os pesos do modelo, a simulação e a geração do XSA. O módulo `zcu102_cnn_mnist_axis` já está conectado no `mpsoc_preset.bd`.
 
+A [interface OV7670](src/rtl/ov7670/README.md) permite classificar imagens da câmera pelos conectores PMOD. Foi simulada; síntese e teste em placa estão pendentes.
+
 ## Modelo e fluxo de dados
 
 A aplicação classifica imagens MNIST em escala de cinza, com 28 × 28 pixels. O software envia 784 bytes por imagem, em ordem de varredura por linhas (*raster scan*): do canto superior esquerdo para a direita e, depois, para a linha seguinte. Cada transferência ocorre quando `TVALID` e `TREADY` estão ativos; pausas no envio são permitidas. `TLAST` marca o último pixel.

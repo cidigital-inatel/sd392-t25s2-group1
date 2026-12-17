@@ -14,7 +14,7 @@ para a ZCU102 é conduzido por Hyago Vieira Lemes Barbosa Silva, no G1-CIDigital
 | Síntese, implementação, roteamento e bitstream no Vivado 2024.2 | Concluídos em 17/11/2026 |
 | Timing após roteamento a 100 MHz | WNS +3,350 ns; WHS +0,011 ns |
 | DRC após roteamento | Sem erros ou black boxes; avisos preservados nos relatórios |
-| Testes locais de protocolo, imagens, comparação CPU/FPGA e instalador | Dez testes passaram, com a interface do hardware simulada nos testes HTTP |
+| Testes locais de protocolo, imagens, comparação CPU/FPGA e instalador | Quatorze testes passaram, com a interface do hardware simulada nos testes HTTP |
 | Compilação do módulo para verificar a API Linux | Passou com headers Linux 6.8 em x86_64 |
 | Compilação desta integração no PetaLinux 2024.2 | Pendente na máquina da equipe |
 | Boot, DMA e classificação na ZCU102 física | Pendentes; placa indisponível durante a preparação |
@@ -76,6 +76,58 @@ O script `dev/hw/v0/src/tcl/finalize_zcu102_cnn_mnist.tcl` executa quatro etapas
 
 O device tree associa o DMA ao driver desta aplicação. Mantenha este driver
 como o único controlador do DMA.
+
+## Câmera OV7670 (opcional)
+
+A mesma aplicação classifica um dígito escrito em papel. A câmera exige um XSA próprio. Com o XSA
+original, a seção da câmera não aparece na página e o restante funciona como antes.
+
+```text
+OV7670 → PL: recorte, média 16 × 16, contraste → 28 × 28 → CNN na PL → classe direta
+                                                     └→ DMA → Linux → centraliza → CPU e FPGA
+```
+
+O hardware não centraliza o dígito, e a CNN foi treinada com dígitos centralizados. Por isso a
+aplicação repete a inferência com a imagem centralizada. Em 2.000 cenas simuladas a partir do
+MNIST, com tamanho e posição variáveis, o acerto foi de cerca de 47% na classe direta e 89% após
+centralizar. São cenas sintéticas; falta medir com a câmera real.
+
+1. Faça as [ligações nos conectores J55 e J87](../../../hw/v0/src/rtl/ov7670/README.md#ligações).
+2. Gere e confira o XSA na raiz do repositório:
+
+   ```bash
+   vivado -mode batch -source dev/hw/v0/src/tcl/finalize_zcu102_cnn_ov7670.tcl \
+     -log dev/hw/v0/build/ov7670_release.log -journal dev/hw/v0/build/ov7670_release.jou &&
+     python3 dev/sw/v0/cnn_mnist/release_hardware.py --ov7670 --from-build
+   ```
+
+3. Siga a [geração da imagem](#1-gerar-a-imagem-no-pc-com-petalinux-20242) com estas trocas:
+
+   ```bash
+   XSA="$HW/releases/ov7670/zcu102_cnn_ov7670.xsa"
+   bash "$SW/install_in_petalinux.sh" --ov7670 "$PLNX"
+   BIT="$PLNX/images/linux/zcu102_cnn_ov7670.bit"
+   unzip -p "$XSA" zcu102_cnn_ov7670.bit > "$BIT"
+   ```
+
+4. Na placa, execute `cnn-mnist-test --self-test` e depois `cnn-mnist-test --camera`. O segundo
+   mostra a imagem no terminal ou indica quais fios conferir.
+5. Abra a página, marque **Imagem ao vivo**, enquadre o papel e clique em **Capturar e comparar**.
+
+Para voltar ao XSA sem câmera, execute o instalador sem `--ov7670`.
+
+| ioctl | Função |
+| --- | --- |
+| `CNN_MNIST_INFER` | Inalterado: 784 pixels → classe |
+| `CNN_MNIST_CAPTURE` | Captura um quadro e devolve 784 pixels, classe direta e status |
+| `CNN_MNIST_CAMERA_STATUS` | Lê o status da câmera |
+
+| Verificação da câmera | Resultado |
+| --- | --- |
+| RTL da câmera com a CNN e os pesos reais | Passou em simulação (Verilator) |
+| Código do driver comandando esse RTL, com modelo do AXI DMA | Passou em simulação |
+| Compilação do módulo com headers Linux 6.8 em x86_64 | Passou |
+| Síntese e timing no Vivado, build PetaLinux, câmera física | Pendentes |
 
 ## O que fica no GitHub
 

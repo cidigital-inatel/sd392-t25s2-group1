@@ -1,8 +1,13 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+camera=0
+if [[ ${1:-} == --ov7670 ]]; then
+    camera=1
+    shift
+fi
 if [[ $# != 1 ]]; then
-    echo "Uso: $0 /caminho/para/o/projeto-petalinux" >&2
+    echo "Uso: $0 [--ov7670] /caminho/para/o/projeto-petalinux" >&2
     exit 2
 fi
 project_dir=$(realpath "$1")
@@ -46,6 +51,20 @@ append_once() {
 }
 append_once "$dt_files/system-user.dtsi" '/include/ "cnn-mnist.dtsi"'
 append_once "$meta_dir/recipes-bsp/device-tree/device-tree.bbappend" 'SRC_URI += "file://cnn-mnist.dtsi"'
+
+# O device tree da camera so compila com o XSA que contem cam_gpio.
+camera_include='/include/ "cnn-mnist-ov7670.dtsi"'
+camera_source='SRC_URI += "file://cnn-mnist-ov7670.dtsi"'
+if [[ $camera == 1 ]]; then
+    cp "$source_dir/petalinux/cnn-mnist-ov7670.dtsi" "$dt_files/"
+    append_once "$dt_files/system-user.dtsi" "$camera_include"
+    append_once "$meta_dir/recipes-bsp/device-tree/device-tree.bbappend" "$camera_source"
+else
+    remove_line() { grep -Fvx -- "$2" "$1" > "$1.new" || true; cat "$1.new" > "$1"; rm -f "$1.new"; }
+    remove_line "$dt_files/system-user.dtsi" "$camera_include"
+    remove_line "$meta_dir/recipes-bsp/device-tree/device-tree.bbappend" "$camera_source"
+    rm -f "$dt_files/cnn-mnist-ov7670.dtsi"
+fi
 append_once "$kernel_dir/linux-xlnx_%.bbappend" 'SRC_URI += "file://cnn-mnist.cfg"'
 append_once "$kernel_dir/linux-xlnx_%.bbappend" 'FILESEXTRAPATHS:prepend := "${THISDIR}/${PN}:"'
 append_once "$meta_dir/conf/petalinuxbsp.conf" 'IMAGE_INSTALL:append = " kernel-module-cnn-mnist-dma cnn-mnist-app"'
@@ -53,7 +72,12 @@ append_once "$meta_dir/conf/petalinuxbsp.conf" 'IMAGE_INSTALL:append = " kernel-
 append_once "$meta_dir/conf/petalinuxbsp.conf" 'BB_NUMBER_THREADS = "1"'
 append_once "$meta_dir/conf/petalinuxbsp.conf" 'PARALLEL_MAKE = "-j 1"'
 echo "Integracao instalada em: $meta_dir"
-echo "Compile com PetaLinux 2024.2 e o XSA em dev/hw/v0/releases/."
+if [[ $camera == 1 ]]; then
+    echo "Compile com PetaLinux 2024.2 e o XSA em dev/hw/v0/releases/ov7670/."
+    echo "Teste da camera na placa: cnn-mnist-test --camera"
+else
+    echo "Compile com PetaLinux 2024.2 e o XSA em dev/hw/v0/releases/."
+fi
 echo "Na placa: cnn-mnist-test --self-test"
 echo "Apos PASS: systemctl enable --now cnn-mnist-web.service"
 echo "Se a imagem usar SysV: /etc/init.d/cnn-mnist-web start"

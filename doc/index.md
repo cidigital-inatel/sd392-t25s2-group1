@@ -13,6 +13,7 @@ Consulte o [plano de trabalho e cronograma](plano-e-cronograma.md) para acompanh
 | Aplicação | [Treinar a CNN e exportar pesos](../dev/application/v0/README.md) |
 | Hardware | [Simular o RTL, sintetizar e gerar o XSA](../dev/hw/v0/README.md) |
 | Software embarcado | [Integrar ao PetaLinux, gravar o SD e testar na ZCU102](../dev/sw/v0/cnn_mnist/README.md) |
+| Câmera | [Ligar a OV7670](../dev/hw/v0/src/rtl/ov7670/README.md) e [usar na aplicação web](../dev/sw/v0/cnn_mnist/README.md#câmera-ov7670-opcional) |
 
 Para começar pela placa, use o [XSA da ZCU102](../dev/hw/v0/releases/zcu102_cnn_mnist.xsa) e o [guia de PetaLinux 2024.2](../dev/sw/v0/cnn_mnist/README.md#1-gerar-a-imagem-no-pc-com-petalinux-20242).
 

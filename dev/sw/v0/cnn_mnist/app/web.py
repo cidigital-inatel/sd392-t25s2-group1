@@ -10,9 +10,32 @@ from pathlib import Path
 from time import perf_counter_ns
 
 from cpu_cnn import CpuCnn
-from infer import infer
+from infer import (BRIGHT_INK, FLIP, MIRROR, camera_status, capture, explain_camera_error,
+                   infer)
 
 MAX_BODY = 128 * 1024
+
+
+def center_digit(image):
+    """Fit the digit in 20x20 and center its mass in 28x28, as in MNIST."""
+    from PIL import Image
+    bounds = image.point(lambda pixel: 255 if pixel >= 24 else 0).getbbox()
+    if bounds is None:
+        raise ValueError("Nenhum digito encontrado na imagem.")
+    image = image.crop(bounds)
+    scale = 20 / max(image.size)
+    size = (max(1, round(image.width * scale)), max(1, round(image.height * scale)))
+    image = image.resize(size, Image.Resampling.LANCZOS)
+    canvas = Image.new("L", (28, 28))
+    canvas.paste(image, ((28 - size[0]) // 2, (28 - size[1]) // 2))
+    values = list(canvas.tobytes())
+    total = sum(values)
+    cx = sum((i % 28) * pixel for i, pixel in enumerate(values)) / total
+    cy = sum((i // 28) * pixel for i, pixel in enumerate(values)) / total
+    # Zero-fill translation; ImageChops.offset would wrap bright edge pixels.
+    centered = Image.new("L", (28, 28))
+    centered.paste(canvas, (round(13.5 - cx), round(13.5 - cy)))
+    return centered.tobytes()
 
 
 def prepare_drawing(data_url):
@@ -24,23 +47,24 @@ def prepare_drawing(data_url):
         if source.format != "PNG" or source.width > 1024 or source.height > 1024:
             raise ValueError("Imagem PNG deve ter no maximo 1024x1024 pixels.")
         image = source.convert("L")
-        bounds = image.point(lambda pixel: 255 if pixel >= 24 else 0).getbbox()
-        if bounds is None:
-            raise ValueError("Desenhe um digito antes de classificar.")
-        image = image.crop(bounds)
-        scale = 20 / max(image.size)
-        size = (max(1, round(image.width * scale)), max(1, round(image.height * scale)))
-        image = image.resize(size, Image.Resampling.LANCZOS)
-        canvas = Image.new("L", (28, 28))
-        canvas.paste(image, ((28 - size[0]) // 2, (28 - size[1]) // 2))
-        values = list(canvas.tobytes())
-        total = sum(values)
-        cx = sum((i % 28) * pixel for i, pixel in enumerate(values)) / total
-        cy = sum((i // 28) * pixel for i, pixel in enumerate(values)) / total
-        # Zero-fill translation; ImageChops.offset would wrap bright edge pixels.
-        centered = Image.new("L", (28, 28))
-        centered.paste(canvas, (round(13.5 - cx), round(13.5 - cy)))
-        return centered.tobytes()
+        return center_digit(image)
+
+
+def camera_options(request):
+    floor = request.get("floor", 7)
+    if type(floor) is not int or not 0 <= floor <= 10:
+        raise ValueError("floor deve ser um inteiro entre 0 e 10")
+    options = {}
+    for name in ("rotate", "bright_ink", "classify"):
+        options[name] = request.get(name, False)
+        if type(options[name]) is not bool:
+            raise ValueError(f"{name} deve ser booleano")
+    flags = (MIRROR | FLIP if options["rotate"] else 0) | (BRIGHT_INK if options["bright_ink"] else 0)
+    return {"flags": flags, "floor": floor}, options["classify"]
+
+
+def encode(pixels):
+    return base64.b64encode(pixels).decode()
 
 
 def measure(predict, *args):
@@ -63,6 +87,11 @@ def make_handler(device, cpu_predict):
         def do_GET(self):
             if self.path == "/health":
                 self.json_reply(200, {"device_present": Path(device).exists(), "backend": "RTL"})
+            elif self.path == "/api/camera":
+                try:
+                    self.json_reply(200, camera_status(device))
+                except OSError as error:
+                    self.json_reply(503, {"error": explain_camera_error(error, device)})
             elif self.path == "/":
                 data = Path(__file__).with_name("index.html").read_bytes()
                 self.send_response(200)
@@ -74,7 +103,7 @@ def make_handler(device, cpu_predict):
                 self.json_reply(404, {"error": "Rota inexistente"})
 
         def do_POST(self):
-            if self.path != "/api/predict":
+            if self.path not in ("/api/predict", "/api/camera"):
                 self.json_reply(404, {"error": "Rota inexistente"})
                 return
             try:
@@ -88,7 +117,10 @@ def make_handler(device, cpu_predict):
                 request = json.loads(body)
                 if not isinstance(request, dict):
                     raise ValueError("Envie um objeto JSON")
-                if "pixels" in request:
+                if self.path == "/api/camera":
+                    settings, classify = camera_options(request)
+                    pixels = None
+                elif "pixels" in request:
                     pixels = request["pixels"]
                     if (not isinstance(pixels, list) or len(pixels) != 784 or
                         any(type(v) is not int or not 0 <= v <= 255 for v in pixels)):
@@ -100,15 +132,40 @@ def make_handler(device, cpu_predict):
                 self.json_reply(400, {"error": str(error)})
                 return
 
+            if self.path == "/api/camera":
+                self.reply_camera(settings, classify)
+            else:
+                self.reply_comparison(pixels, {})
+
+        def reply_camera(self, settings, classify):
+            from PIL import Image
+            try:
+                frame, direct, status = capture(device, **settings)
+            except OSError as error:
+                self.json_reply(503, {"error": explain_camera_error(error, device)})
+                return
+            data = {"frame": encode(frame), "camera": status,
+                    "direct_prediction": None if status["low_contrast"] else direct}
+            if not classify:
+                self.json_reply(200, data)
+                return
+            if status["low_contrast"]:
+                self.json_reply(422, {**data, "error": "Pouco contraste: nenhum dígito visível."})
+                return
+            # A PL nao centraliza o digito; a CNN foi treinada com digitos centralizados.
+            pixels = center_digit(Image.frombytes("L", (28, 28), frame))
+            self.reply_comparison(pixels, {**data, "centered": encode(pixels)})
+
+        def reply_comparison(self, pixels, extra):
             cpu = measure(cpu_predict, pixels)
             try:
                 fpga = measure(infer, pixels, device)
             except (OSError, RuntimeError) as error:
-                self.json_reply(503, {"cpu": cpu, "fpga": None,
+                self.json_reply(503, {**extra, "cpu": cpu, "fpga": None,
                                       "error": f"FPGA indisponível: {error}"})
                 return
 
-            self.json_reply(200, {"cpu": cpu, "fpga": fpga,
+            self.json_reply(200, {**extra, "cpu": cpu, "fpga": fpga,
                                   "prediction": fpga["prediction"], "backend": "RTL"})
 
     return Handler

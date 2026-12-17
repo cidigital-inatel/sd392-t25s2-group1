@@ -10,6 +10,7 @@
 #include <linux/module.h>
 #include <linux/mutex.h>
 #include <linux/of.h>
+#include <linux/of_address.h>
 #include <linux/platform_device.h>
 #include <linux/slab.h>
 #include <linux/uaccess.h>
@@ -30,8 +31,23 @@
 #define DMA_IOC BIT(12)
 #define DMA_ERRORS (BIT(4) | BIT(5) | BIT(6))
 
+/* AXI GPIO da camera: canal 1 = controle, canal 2 = status. */
+#define CAM_CTRL 0x00
+#define CAM_STATUS 0x08
+#define CAM_ENABLE BIT(0)
+#define CAM_TRIGGER BIT(1)
+#define CAM_DARK_INK BIT(2)
+#define CAM_SWAP_BYTES BIT(3)
+#define CAM_MIRROR BIT(4)
+#define CAM_FLIP BIT(5)
+#define CAM_REINIT BIT(6)
+/* 784 pixels seguidos da classe. */
+#define CAM_PACKET (CNN_MNIST_PIXELS + 1)
+
 struct cnn_device {
     void __iomem *regs;
+    void __iomem *camera;   /* NULL quando o XSA nao tem a OV7670 */
+    u32 camera_orientation;
     struct device *dev;
     struct gpio_desc *reset;
     struct clk_bulk_data *clocks;
@@ -130,6 +146,67 @@ static int cnn_transfer(struct cnn_device *cnn, struct cnn_mnist_request *req)
     return 0;
 }
 
+static int cnn_capture(struct cnn_device *cnn, struct cnn_mnist_capture *req)
+{
+    unsigned int timeout = (req->timeout_ms ? req->timeout_ms : 1000) * 1000;
+    u32 orientation = 0, control, status;
+    int ret;
+
+    if (req->flags & CNN_CAMERA_MIRROR)
+        orientation |= CAM_MIRROR;
+    if (req->flags & CNN_CAMERA_FLIP)
+        orientation |= CAM_FLIP;
+    control = orientation | req->floor << 8 | req->min_contrast << 16;
+    if (!(req->flags & CNN_CAMERA_BRIGHT_INK))
+        control |= CAM_DARK_INK;
+    if (req->flags & CNN_CAMERA_SWAP_BYTES)
+        control |= CAM_SWAP_BYTES;
+
+    /* A orientacao fica em um registrador do sensor: exige nova configuracao. */
+    if (orientation != cnn->camera_orientation) {
+        writel(control | CAM_REINIT, cnn->camera + CAM_CTRL);
+        usleep_range(20, 40);
+        cnn->camera_orientation = orientation;
+    }
+    writel(control, cnn->camera + CAM_CTRL);
+    usleep_range(20, 40);
+    ret = readl_poll_timeout(cnn->camera + CAM_STATUS, status,
+                             status & CNN_CAMERA_READY, 1000, 2000000);
+    if (ret)
+        return ret;
+
+    ret = cnn_reset(cnn);
+    if (ret)
+        return ret;
+    memset(cnn->rx, 0xff, CAM_PACKET);
+    dma_wmb();
+    writel(DMA_RUN, cnn->regs + RX_CR);
+    writel(lower_32_bits(cnn->rx_dma), cnn->regs + RX_ADDR);
+    writel(upper_32_bits(cnn->rx_dma), cnn->regs + RX_ADDR_HIGH);
+    writel(CAM_PACKET, cnn->regs + RX_LEN);
+    /* O disparo e a subida do bit; a recepcao ja esta armada. */
+    writel(control | CAM_ENABLE, cnn->camera + CAM_CTRL);
+    writel(control | CAM_ENABLE | CAM_TRIGGER, cnn->camera + CAM_CTRL);
+    ret = readl_poll_timeout(cnn->regs + RX_SR, status,
+                             status & (DMA_IOC | DMA_ERRORS), 500, timeout);
+    if (!ret && ((status & DMA_ERRORS) || readl(cnn->regs + RX_LEN) != CAM_PACKET))
+        ret = -EIO;
+    req->status = readl(cnn->camera + CAM_STATUS);
+    /* Volta ao caminho do DMA, usado por CNN_MNIST_INFER. */
+    writel(control, cnn->camera + CAM_CTRL);
+    if (ret) {
+        dev_err_ratelimited(cnn->dev, "camera capture failed: status=%#x rx=%#x ret=%d\n",
+                            req->status, status, ret);
+        cnn_reset(cnn);
+        return ret;
+    }
+    dma_rmb();
+    memcpy(req->pixels, cnn->rx, CNN_MNIST_PIXELS);
+    /* O bit 7 repete o aviso de baixo contraste, que tambem esta no status. */
+    req->prediction = ((u8 *)cnn->rx)[CNN_MNIST_PIXELS] & 0x7f;
+    return req->prediction > 9 ? -EPROTO : 0;
+}
+
 static int cnn_open(struct inode *inode, struct file *file)
 {
     struct cnn_device *cnn = container_of(file->private_data,
@@ -146,12 +223,53 @@ static int cnn_close(struct inode *inode, struct file *file)
     return 0;
 }
 
+static long cnn_camera_ioctl(struct cnn_device *cnn, unsigned int command, void __user *arg)
+{
+    struct cnn_mnist_capture *request;
+    u32 status = 0;
+    long ret;
+
+    if (!cnn->camera)
+        return -EOPNOTSUPP;
+    if (command == CNN_MNIST_CAMERA_STATUS) {
+        if (mutex_lock_interruptible(&cnn->lock))
+            return -ERESTARTSYS;
+        ret = cnn->online ? 0 : -ENODEV;
+        if (!ret)
+            status = readl(cnn->camera + CAM_STATUS);
+        mutex_unlock(&cnn->lock);
+        return ret ? ret : put_user(status, (u32 __user *)arg);
+    }
+
+    request = memdup_user(arg, sizeof(*request));
+    if (IS_ERR(request))
+        return PTR_ERR(request);
+    if (request->timeout_ms > 5000 || request->floor > 10 ||
+        (request->flags & ~CNN_CAMERA_FLAGS)) {
+        ret = -EINVAL;
+        goto free_request;
+    }
+    if (mutex_lock_interruptible(&cnn->lock)) {
+        ret = -ERESTARTSYS;
+        goto free_request;
+    }
+    ret = cnn->online ? cnn_capture(cnn, request) : -ENODEV;
+    mutex_unlock(&cnn->lock);
+    if (!ret && copy_to_user(arg, request, sizeof(*request)))
+        ret = -EFAULT;
+free_request:
+    kfree(request);
+    return ret;
+}
+
 static long cnn_ioctl(struct file *file, unsigned int command, unsigned long arg)
 {
     struct cnn_device *cnn = file->private_data;
     struct cnn_mnist_request request;
     int ret;
 
+    if (command == CNN_MNIST_CAPTURE || command == CNN_MNIST_CAMERA_STATUS)
+        return cnn_camera_ioctl(cnn, command, (void __user *)arg);
     if (command != CNN_MNIST_INFER)
         return -ENOTTY;
     if (copy_from_user(&request, (void __user *)arg, sizeof(request)))
@@ -181,12 +299,35 @@ static const struct file_operations cnn_fops = {
     .llseek = no_llseek,
 };
 
+/* A propriedade so existe no device tree do XSA com camera. */
+static int cnn_map_camera(struct cnn_device *cnn)
+{
+    struct device_node *node = of_parse_phandle(cnn->dev->of_node, "cidigital,camera", 0);
+    struct resource res;
+    int ret;
+
+    if (!node)
+        return 0;
+    ret = of_address_to_resource(node, 0, &res);
+    of_node_put(node);
+    if (ret)
+        return ret;
+    cnn->camera = devm_ioremap_resource(cnn->dev, &res);
+    if (IS_ERR(cnn->camera)) {
+        ret = PTR_ERR(cnn->camera);
+        cnn->camera = NULL;
+        return ret;
+    }
+    return 0;
+}
+
 static int cnn_probe(struct platform_device *pdev)
 {
     struct cnn_device *cnn;
     int ret;
 
     BUILD_BUG_ON(sizeof(struct cnn_mnist_request) != 792);
+    BUILD_BUG_ON(sizeof(struct cnn_mnist_capture) != 796);
     cnn = kzalloc(sizeof(*cnn), GFP_KERNEL);
     if (!cnn)
         return -ENOMEM;
@@ -196,6 +337,11 @@ static int cnn_probe(struct platform_device *pdev)
     cnn->regs = devm_platform_ioremap_resource(pdev, 0);
     if (IS_ERR(cnn->regs)) {
         ret = PTR_ERR(cnn->regs);
+        goto free_context;
+    }
+    ret = cnn_map_camera(cnn);
+    if (ret) {
+        dev_err(&pdev->dev, "camera registers unavailable: %d\n", ret);
         goto free_context;
     }
     cnn->reset = devm_gpiod_get(&pdev->dev, "reset", GPIOD_OUT_HIGH);
@@ -217,7 +363,7 @@ static int cnn_probe(struct platform_device *pdev)
         goto disable_clocks;
     cnn->tx = dma_alloc_coherent(&pdev->dev, CNN_MNIST_PIXELS,
                                  &cnn->tx_dma, GFP_KERNEL);
-    cnn->rx = dma_alloc_coherent(&pdev->dev, 1, &cnn->rx_dma, GFP_KERNEL);
+    cnn->rx = dma_alloc_coherent(&pdev->dev, CAM_PACKET, &cnn->rx_dma, GFP_KERNEL);
     if (!cnn->tx || !cnn->rx) {
         ret = -ENOMEM;
         goto free_buffers;
@@ -235,13 +381,14 @@ static int cnn_probe(struct platform_device *pdev)
     ret = misc_register(&cnn->misc);
     if (ret)
         goto free_buffers;
-    dev_info(&pdev->dev, "ready: /dev/cnn_mnist, input=784 bytes, output=1 byte\n");
+    dev_info(&pdev->dev, "ready: /dev/cnn_mnist, input=784 bytes, output=1 byte%s\n",
+             cnn->camera ? ", OV7670 camera" : "");
     return 0;
 
 free_buffers:
     gpiod_set_value_cansleep(cnn->reset, 1);
     if (cnn->rx)
-        dma_free_coherent(&pdev->dev, 1, cnn->rx, cnn->rx_dma);
+        dma_free_coherent(&pdev->dev, CAM_PACKET, cnn->rx, cnn->rx_dma);
     if (cnn->tx)
         dma_free_coherent(&pdev->dev, CNN_MNIST_PIXELS, cnn->tx, cnn->tx_dma);
 disable_clocks:
@@ -259,7 +406,7 @@ static void cnn_remove(struct platform_device *pdev)
     mutex_lock(&cnn->lock);
     cnn->online = false;
     if (!cnn_quiesce(cnn)) {
-        dma_free_coherent(&pdev->dev, 1, cnn->rx, cnn->rx_dma);
+        dma_free_coherent(&pdev->dev, CAM_PACKET, cnn->rx, cnn->rx_dma);
         dma_free_coherent(&pdev->dev, CNN_MNIST_PIXELS, cnn->tx, cnn->tx_dma);
     } else {
         /* Keep DMA memory pinned if hardware cannot be stopped safely. */

@@ -9,19 +9,31 @@ import shutil
 import xml.etree.ElementTree as ET
 import zipfile
 
-XSA = "zcu102_cnn_mnist.xsa"
-BIT = "zcu102_cnn_mnist.bit"
 HWH = "mpsoc_preset.hwh"
 REPORTS = tuple(f"reports/{name}_routed.rpt" for name in ("timing", "drc", "check_timing", "utilization"))
-RELEASE_FILES = (XSA, "manifest.json", *REPORTS)
+
+
+class Product:
+    """File names and extra checks for the v0 hardware, with or without the OV7670."""
+    def __init__(self, camera):
+        self.camera = camera
+        self.name = "zcu102_cnn_ov7670" if camera else "zcu102_cnn_mnist"
+        self.xsa, self.bit, self.hwh = (f"{self.name}.{suffix}" for suffix in ("xsa", "bit", "hwh"))
+        self.build = "build/cnn_ov7670_delivery" if camera else "build/cnn_mnist_delivery"
+        self.release = "releases/ov7670" if camera else "releases"
+        self.addresses = {"axi_dma_0": 0xA0000000, "cnn_reset_gpio": 0xA0010000}
+        self.modules = ["axi_dma_0", "cnn_reset_gpio", "cnn_stream_reset", "zcu102_cnn_mnist_axis_0"]
+        if camera:
+            self.addresses["cam_gpio"] = 0xA0020000
+            self.modules += ["cam_gpio", "ov7670_0"]
 
 
 def sha256(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def inspect_hardware(output):
-    xsa = output / XSA
+def inspect_hardware(output, product):
+    xsa = output / product.xsa
     reports = output / "reports"
     timing = (reports / "timing_routed.rpt").read_text()
     lines = timing.splitlines()
@@ -40,18 +52,18 @@ def inspect_hardware(output):
     with zipfile.ZipFile(xsa) as archive:
         if archive.testzip() is not None:
             raise RuntimeError("XSA corrompido.")
-        if [name for name in archive.namelist() if name.endswith(".bit")] != [BIT]:
-            raise RuntimeError(f"Esperado um unico bitstream no XSA: {BIT}")
+        if [name for name in archive.namelist() if name.endswith(".bit")] != [product.bit]:
+            raise RuntimeError(f"Esperado um unico bitstream no XSA: {product.bit}")
         xsa_info = ET.fromstring(archive.read("xsa.xml"))
         if (xsa_info.find("./GenAppInfo").get("Version") != "2024.2"
                 or xsa_info.find("./DSA/Board").get("Part") != "xczu9eg-ffvb1156-2-e"
                 or xsa_info.find("./DSA").get("BoardId") != "zcu102"):
             raise RuntimeError("Esperado XSA da ZCU102 exportado no Vivado 2024.2.")
         hwh_data = archive.read(HWH)
-        embedded = {name: hashlib.sha256(archive.read(name)).hexdigest() for name in (BIT, HWH)}
+        embedded = {name: hashlib.sha256(archive.read(name)).hexdigest() for name in (product.bit, HWH)}
         root = ET.fromstring(hwh_data)
     modules = {m.get("INSTANCE"): m for m in root.findall(".//MODULE")}
-    for name in ("axi_dma_0", "cnn_reset_gpio", "cnn_stream_reset", "zcu102_cnn_mnist_axis_0"):
+    for name in product.modules:
         if name not in modules:
             raise RuntimeError(f"Bloco ausente no XSA: {name}")
     parameters = {p.get("NAME"): p.get("VALUE")
@@ -63,17 +75,16 @@ def inspect_hardware(output):
         if parameters.get(name) != expected:
             raise RuntimeError(f"Configuracao inesperada do DMA: {name}")
     addresses = {m.get("INSTANCE"): int(m.get("BASEVALUE"), 16)
-                 for m in root.findall(".//MEMRANGE") if m.get("INSTANCE") in
-                 ("axi_dma_0", "cnn_reset_gpio")}
-    if addresses != {"axi_dma_0": 0xA0000000, "cnn_reset_gpio": 0xA0010000}:
+                 for m in root.findall(".//MEMRANGE") if m.get("INSTANCE") in product.addresses}
+    if addresses != product.addresses:
         raise RuntimeError(f"Mapa de enderecos inesperado: {addresses}")
 
     return timing_ns, embedded
 
 
-def write_release(build, release, weights):
-    timing_ns, embedded = inspect_hardware(build)
-    for member, local_name in ((BIT, BIT), (HWH, "zcu102_cnn_mnist.hwh")):
+def write_release(build, release, weights, product):
+    timing_ns, embedded = inspect_hardware(build, product)
+    for member, local_name in ((product.bit, product.bit), (HWH, product.hwh)):
         if sha256(build / local_name) != embedded[member]:
             raise RuntimeError(f"{local_name} difere do arquivo contido no XSA.")
     # Read all required build files before updating an existing release.
@@ -103,46 +114,56 @@ def write_release(build, release, weights):
                        "petalinux_image_build": "pending",
                        "physical_board_test": "pending"},
         "weights_sha256": weights,
-        "files_sha256": {XSA: sha256(build / XSA)},
+        "files_sha256": {product.xsa: sha256(build / product.xsa)},
         "embedded_files_sha256": embedded,
         "board_commands": ["cnn-mnist-test --self-test", "systemctl enable --now cnn-mnist-web.service"],
         "web_port": 8080,
     }
+    if product.camera:
+        manifest["camera"] = {"sensor": "OV7670", "register_base": "0xA0020000", "packet_bytes": 785,
+                              "connectors": ["J55", "J87"], "physical_camera_test": "pending"}
+        manifest["board_commands"].insert(1, "cnn-mnist-test --camera")
     (release / "reports").mkdir(parents=True, exist_ok=True)
-    shutil.copy2(build / XSA, release / XSA)
+    shutil.copy2(build / product.xsa, release / product.xsa)
     for name, contents in reports.items():
         (release / name).write_text(contents)
     (release / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
-    (release / "SHA256SUMS").write_text("\n".join(checksums(release)) + "\n")
+    (release / "SHA256SUMS").write_text("\n".join(checksums(release, product)) + "\n")
 
 
-def checksums(release):
-    return [f"{sha256(release / name)}  {name}" for name in sorted(RELEASE_FILES)]
+def checksums(release, product):
+    files = (product.xsa, "manifest.json", *REPORTS)
+    return [f"{sha256(release / name)}  {name}" for name in sorted(files)]
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--from-build", action="store_true",
                         help="Atualiza o XSA publicado com o resultado local do Vivado.")
+    parser.add_argument("--ov7670", action="store_true",
+                        help="Usa o hardware com camera, em releases/ov7670.")
     args = parser.parse_args()
+    product = Product(args.ov7670)
     source = Path(__file__).resolve().parent
     hw = source.parents[2] / "hw/v0"
-    release = hw / "releases"
+    release = hw / product.release
     weights = {p.name: sha256(p) for p in sorted((hw / "src/rtl/cnn_mnist").glob("*.mem"))}
     if len(weights) != 16:
         raise RuntimeError("Esperados 16 arquivos de pesos e vieses.")
     if args.from_build:
-        write_release(hw / "build/cnn_mnist_delivery", release, weights)
+        write_release(hw / product.build, release, weights, product)
+    elif not (release / product.xsa).is_file():
+        raise RuntimeError(f"{product.xsa} ainda nao foi gerado; execute o Tcl no Vivado e use --from-build.")
 
-    if sorted((release / "SHA256SUMS").read_text().splitlines()) != sorted(checksums(release)):
+    if sorted((release / "SHA256SUMS").read_text().splitlines()) != sorted(checksums(release, product)):
         raise RuntimeError("SHA256SUMS nao confere.")
     manifest = json.loads((release / "manifest.json").read_text())
-    timing_ns, embedded = inspect_hardware(release)
+    timing_ns, embedded = inspect_hardware(release, product)
     if (manifest["weights_sha256"] != weights or manifest["routed_timing_ns"] != timing_ns
             or manifest["embedded_files_sha256"] != embedded
-            or manifest["files_sha256"][XSA] != sha256(release / XSA)):
+            or manifest["files_sha256"][product.xsa] != sha256(release / product.xsa)):
         raise RuntimeError("O manifesto diverge dos pesos, do XSA ou dos relatorios.")
-    print(json.dumps({"xsa": str(release / XSA), "sha256": manifest["files_sha256"][XSA],
+    print(json.dumps({"xsa": str(release / product.xsa), "sha256": manifest["files_sha256"][product.xsa],
                       "timing_ns": timing_ns}, indent=2))
 
 

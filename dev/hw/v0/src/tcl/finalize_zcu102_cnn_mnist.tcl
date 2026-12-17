@@ -17,7 +17,10 @@ if {$resume} {
     set work [file join $repo_dir .synth "cnn_release_[clock format [clock seconds] -format %Y%m%d_%H%M%S]_[pid]"]
 }
 set reports [file join $work reports]
-set output [file join $hw_dir build cnn_mnist_delivery]
+# enable_ov7670 e definido por finalize_zcu102_cnn_ov7670.tcl; sem ele, o resultado e o da v0.
+if {![info exists enable_ov7670]} { set enable_ov7670 0 }
+set product [expr {$enable_ov7670 ? "zcu102_cnn_ov7670" : "zcu102_cnn_mnist"}]
+set output [file join $hw_dir build [expr {$enable_ov7670 ? "cnn_ov7670_delivery" : "cnn_mnist_delivery"}]]
 file mkdir $reports
 open_project $source_xpr
 if {[get_property PART [current_project]] ne "xczu9eg-ffvb1156-2-e"} {
@@ -59,6 +62,8 @@ if {![llength [get_bd_cells -quiet cnn_reset_gpio]]} {
         -target_address_space [get_bd_addr_spaces zynq_ultra_ps_e_0/Data] \
         [get_bd_addr_segs cnn_reset_gpio/S_AXI/Reg]
 }
+
+if {$enable_ov7670} { source [file join $hw_dir src tcl bd_add_ov7670.tcl] }
 
 # Force parameter propagation; a saved "validated" flag can hide empty SmartConnect SBDs.
 validate_bd_design -force
@@ -136,15 +141,15 @@ if {![string match "write_bitstream Complete*" [get_property STATUS [get_runs im
 if {![string match "*Complete*" [get_property STATUS [get_runs impl_1]]]} { error "Bitstream incompleto." }
 open_run impl_1
 file mkdir $output
-write_hw_platform -fixed -include_bit -force -file [file join $output zcu102_cnn_mnist.xsa]
+write_hw_platform -fixed -include_bit -force -file [file join $output $product.xsa]
 file copy -force [file join [get_property DIRECTORY [get_runs impl_1]] mpsoc_preset_wrapper.bit] \
-    [file join $output zcu102_cnn_mnist.bit]
+    [file join $output $product.bit]
 set hwh [glob -nocomplain [file join $work cnn.gen sources_1 bd mpsoc_preset hw_handoff mpsoc_preset.hwh]]
-if {[llength $hwh] == 1} { file copy -force [lindex $hwh 0] [file join $output zcu102_cnn_mnist.hwh] }
+if {[llength $hwh] == 1} { file copy -force [lindex $hwh 0] [file join $output $product.hwh] }
 file mkdir [file join $output reports]
 foreach report [glob -directory $reports *.rpt] {
     file copy -force $report [file join $output reports [file tail $report]]
 }
-puts "RELEASE_XSA=[file join $output zcu102_cnn_mnist.xsa]"
+puts "RELEASE_XSA=[file join $output $product.xsa]"
 puts "RELEASE_PROJECT=[file join $work cnn.xpr]"
 close_project
