@@ -26,6 +26,12 @@ As metas, os prazos e as evidências estão no [plano de trabalho e cronograma](
 
 ### Piloto v0
 
+A equipe validou o desenho na ZCU102 com a imagem de referência da V0 em 10/12/2026.
+A **V0.1** acrescenta a câmera OV7670 e mantém o desenho. Use o
+[XSA da V0.1](dev/hw/v0/releases/ov7670/zcu102_cnn_ov7670.xsa) com o
+[guia de integração e bancada](dev/sw/v0/cnn_mnist/docs/v0.1-ov7670.md).
+A validação física da câmera está pendente.
+
 - [`dev/application/v0/`](dev/application/v0/README.md) reúne treinamento, modelo e exportação de pesos.
 - [`dev/hw/v0/`](dev/hw/v0/README.md) reúne RTL, testbench, projeto Vivado e scripts de síntese, implementação e exportação.
 - [`dev/sw/v0/`](dev/sw/v0/cnn_mnist/README.md) reúne a aplicação web, o driver, a integração Yocto e o passo a passo para gravar o SD e testar na ZCU102.

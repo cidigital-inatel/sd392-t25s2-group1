@@ -4,7 +4,9 @@ Documentação de hardware e integração elaborada por Hyago Vieira Lemes Barbo
 
 Adaptação da CNN MNIST para a ZCU102, do fluxo AXI4-Stream e dos pesos do modelo da equipe por Hyago Vieira Lemes Barbosa Sílva.
 
-A implementação de 17/11/2026 concluiu roteamento e bitstream, sem black boxes ou erros de DRC, com WNS de +3,350 ns e WHS de +0,011 ns a 100 MHz. O [XSA para PetaLinux 2024.2](releases/zcu102_cnn_mnist.xsa) inclui o bitstream da PL. O [manifesto](releases/manifest.json), os [checksums](releases/SHA256SUMS) e os [relatórios após roteamento](releases/reports/) acompanham o XSA. O [guia da aplicação web](../../sw/v0/cnn_mnist/README.md) descreve as alterações de hardware e os comandos de integração, boot e teste. O teste físico na ZCU102 está pendente.
+A implementação de 17/11/2026 concluiu roteamento e bitstream, sem black boxes ou erros de DRC, com WNS de +3,350 ns e WHS de +0,011 ns a 100 MHz. O [XSA para PetaLinux 2024.2](releases/zcu102_cnn_mnist.xsa) inclui o bitstream da PL. O [manifesto](releases/manifest.json), os [checksums](releases/SHA256SUMS) e os [relatórios após roteamento](releases/reports/) acompanham o XSA. O [guia da aplicação web](../../sw/v0/cnn_mnist/README.md) descreve as alterações de hardware e os comandos de integração, boot e teste. A equipe testou a imagem de referência da V0 em 10/12/2026. A revisão consolidada ainda requer novo teste físico.
+
+A [V0.1 com câmera OV7670](src/rtl/ov7670/README.md) usa o mesmo núcleo e tem [XSA próprio](releases/ov7670/zcu102_cnn_ov7670.xsa).
 
 O [guia da CNN AXI4-Stream](src/rtl/cnn_mnist/README.md) descreve as conexões com os FIFOs do Block Design, os pesos do modelo, a simulação e a geração do XSA. O módulo `zcu102_cnn_mnist_axis` já está conectado no `mpsoc_preset.bd`.
 

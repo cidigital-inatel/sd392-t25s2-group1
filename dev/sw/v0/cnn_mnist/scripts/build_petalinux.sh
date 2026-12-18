@@ -8,12 +8,8 @@ set -euo pipefail
 
 SCRIPT_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 SW_DIR=$(cd -- "$SCRIPT_DIR/.." && pwd)
-HW_DIR=$(cd -- "$SW_DIR/../../../hw/v0" && pwd)
-RELEASE_DIR="$HW_DIR/releases"
-XSA="$RELEASE_DIR/zcu102_cnn_mnist.xsa"
-BIT_NAME="zcu102_cnn_mnist.bit"
-
-PROJECT="${PROJECT:-$HOME/zcu102_cnn_mnist}"
+CAMERA=0
+PROJECT="${PROJECT:-}"
 SETTINGS="${PETALINUX_SETTINGS:-$HOME/tools/Xilinx/PetaLinux/settings.sh}"
 SSTATE=""
 LOG=""
@@ -27,6 +23,7 @@ usage() {
 Uso: $(basename "$0") [opcoes]
 
 Opcoes:
+      --ov7670         V0.1 com camera, projeto padrao ~/zcu102_cnn_ov7670.
   -p, --project DIR    Projeto PetaLinux (padrao: \$PROJECT ou ~/zcu102_cnn_mnist).
                        Criado a partir do XSA se nao existir.
   -s, --settings FILE  settings.sh do PetaLinux 2024.2
@@ -66,6 +63,7 @@ in_project() {
 
 while [[ $# -gt 0 ]]; do
     case "$1" in
+        --ov7670) CAMERA=1; shift ;;
         -p|--project)  [[ $# -ge 2 ]] || die "$1 exige um valor"; PROJECT=$2; shift 2 ;;
         -s|--settings) [[ $# -ge 2 ]] || die "$1 exige um valor"; SETTINGS=$2; shift 2 ;;
         --sstate)      [[ $# -ge 2 ]] || die "$1 exige um valor"; SSTATE=$2; shift 2 ;;
@@ -79,27 +77,40 @@ while [[ $# -gt 0 ]]; do
     esac
 done
 
-PROJECT=$(realpath -m -- "$PROJECT")
+HW_DIR=$(cd -- "$SW_DIR/../../../hw/v0" && pwd)
+variant=()
+RELEASE_DIR="$HW_DIR/releases"
+PRODUCT=zcu102_cnn_mnist
+if (( CAMERA )); then
+    variant=(--ov7670)
+    PRODUCT=zcu102_cnn_ov7670
+    RELEASE_DIR="$RELEASE_DIR/ov7670"
+fi
+XSA="$RELEASE_DIR/$PRODUCT.xsa"
+BIT_NAME="$PRODUCT.bit"
+PROJECT=$(realpath -m -- "${PROJECT:-$HOME/$PRODUCT}")
 LOG="${LOG:-$PROJECT/petalinux-build.log}"
 CONFIG="$PROJECT/project-spec/configs/config"
 
 step "0. Pre-requisitos"
 [[ -f "$XSA" ]] || die "XSA nao encontrado: $XSA"
-if [[ "${SKIP_PREREQ_CHECK:-0}" != 1 ]] && command -v dpkg >/dev/null 2>&1; then
+imported="$PROJECT/project-spec/hw-description/system.xsa"
+if [[ -f "$CONFIG" ]] && { [[ ! -s "$imported" ]] || ! cmp -s "$XSA" "$imported"; }; then
+    die "Projeto existente com XSA diferente ou ausente. Escolha um diretorio novo com --project."
+fi
+if (( ! DRY_RUN )) && [[ "${SKIP_PREREQ_CHECK:-0}" != 1 ]] && command -v dpkg >/dev/null 2>&1; then
     dpkg -s gcc-multilib >/dev/null 2>&1 \
         || die "falta gcc-multilib: sudo apt update && sudo apt install -y gcc-multilib"
 fi
-for tool in sha256sum unzip; do
-    command -v "$tool" >/dev/null 2>&1 || die "ferramenta ausente: $tool"
-done
 if (( ! DRY_RUN )); then
+    command -v unzip >/dev/null || die "ferramenta ausente: unzip"
     [[ -f "$SETTINGS" ]] || die "settings.sh nao encontrado: $SETTINGS (use --settings)"
     if [[ -n "$SSTATE" && ! -d "$SSTATE" ]]; then die "sstate-cache nao encontrado: $SSTATE"; fi
 fi
 printf 'projeto : %s\nXSA     : %s\nsettings: %s\n' "$PROJECT" "$XSA" "$SETTINGS"
 
 step "1. Verificar o XSA (SHA256SUMS)"
-EXPECTED_SHA=$(awk '$2 == "zcu102_cnn_mnist.xsa" { print $1 }' "$RELEASE_DIR/SHA256SUMS")
+EXPECTED_SHA=$(awk -v name="$PRODUCT.xsa" '$2 == name { print $1 }' "$RELEASE_DIR/SHA256SUMS")
 [[ -n "$EXPECTED_SHA" ]] || die "hash do XSA ausente em $RELEASE_DIR/SHA256SUMS"
 (cd "$RELEASE_DIR" && sha256sum -c SHA256SUMS)
 
@@ -152,7 +163,7 @@ if (( ! DRY_RUN )); then
 fi
 
 step "5. Integracao (modulo, app, device tree, kernel cfg)"
-run bash "$SW_DIR/install_in_petalinux.sh" "$PROJECT"
+run bash "$SW_DIR/install_in_petalinux.sh" "${variant[@]}" "$PROJECT"
 
 step "6. petalinux-build"
 if (( NO_BUILD )); then
@@ -195,4 +206,4 @@ else
 fi
 
 step "Concluido"
-echo "Proximo: scripts/verify_image.sh -p $PROJECT"
+printf 'Proximo: scripts/verify_image.sh %s -p %q\n' "${variant[*]}" "$PROJECT"
