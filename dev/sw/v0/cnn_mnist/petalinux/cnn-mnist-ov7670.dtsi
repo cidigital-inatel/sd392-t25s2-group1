@@ -1,0 +1,9 @@
+/* Somente para o XSA com a OV7670. O driver da CNN acessa diretamente os registradores de
+ * cam_gpio; o no fica desativado para que o driver gpio-xilinx nao os reserve. */
+&axi_dma_0 {
+    cidigital,camera = <&cam_gpio>;
+};
+
+&cam_gpio {
+    status = "disabled";
+};

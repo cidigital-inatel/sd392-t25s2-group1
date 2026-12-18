@@ -5,17 +5,15 @@ set -euo pipefail
 
 SCRIPT_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 SW_DIR=$(cd -- "$SCRIPT_DIR/.." && pwd)
-HW_DIR=$(cd -- "$SW_DIR/../../../hw/v0" && pwd)
-RTL_DIR="$HW_DIR/src/rtl/cnn_mnist"
-XSA="$HW_DIR/releases/zcu102_cnn_mnist.xsa"
-
-PROJECT="${PROJECT:-$HOME/zcu102_cnn_mnist}"
+CAMERA=0
+PROJECT="${PROJECT:-}"
 SETTINGS="${PETALINUX_SETTINGS:-$HOME/tools/Xilinx/PetaLinux/settings.sh}"
 
 usage() {
     cat <<USAGE
-Uso: $(basename "$0") [-p DIR] [-s settings.sh]
+Uso: $(basename "$0") [--ov7670] [-p DIR] [-s settings.sh]
 
+      --ov7670         V0.1 com camera, projeto padrao ~/zcu102_cnn_ov7670.
   -p, --project DIR    Projeto PetaLinux (padrao: \$PROJECT ou ~/zcu102_cnn_mnist)
   -s, --settings FILE  settings.sh do PetaLinux, usado so para achar o dtc se ele
                        nao estiver no PATH (padrao: ~/tools/Xilinx/PetaLinux/settings.sh)
@@ -27,6 +25,7 @@ USAGE
 
 while [[ $# -gt 0 ]]; do
     case "$1" in
+        --ov7670) CAMERA=1; shift ;;
         -p|--project)  [[ $# -ge 2 ]] || { echo "ERRO: $1 exige um valor" >&2; exit 2; }; PROJECT=$2; shift 2 ;;
         -s|--settings) [[ $# -ge 2 ]] || { echo "ERRO: $1 exige um valor" >&2; exit 2; }; SETTINGS=$2; shift 2 ;;
         -h|--help)     usage; exit 0 ;;
@@ -34,7 +33,16 @@ while [[ $# -gt 0 ]]; do
     esac
 done
 
-PROJECT=$(realpath -m -- "$PROJECT")
+HW_DIR=$(cd -- "$SW_DIR/../../../hw/v0" && pwd)
+RTL_DIR="$HW_DIR/src/rtl/cnn_mnist"
+RELEASE_DIR="$HW_DIR/releases"
+PRODUCT=zcu102_cnn_mnist
+if (( CAMERA )); then
+    PRODUCT=zcu102_cnn_ov7670
+    RELEASE_DIR="$RELEASE_DIR/ov7670"
+fi
+XSA="$RELEASE_DIR/$PRODUCT.xsa"
+PROJECT=$(realpath -m -- "${PROJECT:-$HOME/$PRODUCT}")
 IMG="$PROJECT/images/linux"
 CONFIG="$PROJECT/project-spec/configs/config"
 META="$PROJECT/project-spec/meta-user"
@@ -83,6 +91,12 @@ check "driver do projeto usa DMA_BIT_MASK(32)" \
 check "driver do projeto == driver do repositorio" \
     cmp -s "$SW_DIR/driver/cnn_mnist_dma.c" "$META/recipes-modules/cnn-mnist-dma/files/cnn_mnist_dma.c"
 
+camera_file="$META/recipes-bsp/device-tree/files/cnn-mnist-ov7670.dtsi"
+if (( CAMERA )); then
+    check "Device tree da V0.1" cmp -s "$SW_DIR/petalinux/cnn-mnist-ov7670.dtsi" "$camera_file"
+    check "Bitstream da V0.1 corresponde ao XSA" cmp -s "$IMG/$PRODUCT.bit" <(unzip -p "$XSA" "$PRODUCT.bit")
+fi
+
 echo "-- Conteudo do rootfs"
 if [[ -s "$IMG/rootfs.tar.gz" ]]; then
     tar tzf "$IMG/rootfs.tar.gz" > "$WORK/rootfs.list"
@@ -95,6 +109,9 @@ if [[ -s "$IMG/rootfs.tar.gz" ]]; then
     done
     mkdir -p "$WORK/rootfs"
     tar xzf "$IMG/rootfs.tar.gz" -C "$WORK/rootfs" --wildcards '*usr/share/cnn-mnist/*' 2>/dev/null || true
+    for file in infer.py web.py index.html; do
+        check "Aplicacao $file" cmp -s "$SW_DIR/app/$file" "$WORK/rootfs/usr/share/cnn-mnist/$file"
+    done
     weights_in_image="$WORK/rootfs/usr/share/cnn-mnist/weights"
     if [[ -d "$weights_in_image" ]]; then
         if diff <(cd "$weights_in_image" && sha256sum -- *.mem) <(cd "$RTL_DIR" && sha256sum -- *.mem) >/dev/null; then
@@ -117,18 +134,32 @@ if ! command -v dtc >/dev/null 2>&1 && [[ -f "$SETTINGS" ]]; then
     set -eu
 fi
 if command -v dtc >/dev/null 2>&1 && [[ -s "$IMG/system.dtb" ]]; then
-    dtc -I dtb -O dts "$IMG/system.dtb" 2>/dev/null > "$WORK/system.dts" || true
+    dtc -I dtb -O dts "$IMG/system.dtb" 2>/dev/null > "$WORK/system.dts"
     check "DMA com compatible cidigital,cnn-mnist-dma-1.0" \
         grep -Fq 'compatible = "cidigital,cnn-mnist-dma-1.0"' "$WORK/system.dts"
     check "DMA em 0xa0000000 (tamanho 0x10000)" \
         grep -Eq 'reg = <0x00 0xa0000000 0x00 0x10000>' "$WORK/system.dts"
     check "GPIO de reset em 0xa0010000" \
         grep -Eq 'reg = <0x00 0xa0010000 0x00 0x10000>' "$WORK/system.dts"
+    if (( CAMERA )); then
+        check "GPIO da camera em 0xa0020000" grep -Eq 'reg = <0x0+ 0xa0020000 0x0+ 0x10000>' "$WORK/system.dts"
+        check "DMA referencia cam_gpio desativado para gpio-xilinx" awk '
+            /dma@a0000000 \{/ {dma=1}
+            /gpio@a0020000 \{/ {cam=1}
+            /};/ {dma=cam=0}
+            dma && $1=="cidigital,camera" {ref=$3}
+            cam && $1=="phandle" {gpio=$3}
+            cam && $1=="status" && /"disabled"/ {disabled=1}
+            END {exit !(ref && ref==gpio && disabled)}
+        ' "$WORK/system.dts"
+    else
+        check "V0 sem camera" not_in_file 'cidigital,camera' "$WORK/system.dts"
+    fi
     check "DMA com reset-gpios" grep -q 'reset-gpios' "$WORK/system.dts"
     check "alias axi_dma_0" grep -Fq 'axi_dma_0 = "/pl-bus/dma@a0000000"' "$WORK/system.dts"
     check "alias cnn_reset_gpio" grep -Fq 'cnn_reset_gpio = "/pl-bus/gpio@a0010000"' "$WORK/system.dts"
 else
-    skip "dtc nao encontrado ou system.dtb ausente (use --settings)"
+    fail "dtc nao encontrado ou system.dtb ausente (use --settings)"
 fi
 
 echo

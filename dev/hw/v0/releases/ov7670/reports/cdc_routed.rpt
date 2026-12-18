@@ -1,0 +1,36 @@
+Copyright 1986-2022 Xilinx, Inc. All Rights Reserved. Copyright 2022-2024 Advanced Micro Devices, Inc. All Rights Reserved.
+----------------------------------------------------------------------------------------------------------------------------------------------------------
+| Tool Version      : Vivado v.2024.2 (lin64) Build 5239630 Fri Nov 08 22:34:34 MST 2024
+| Date              : Thu Dec 17 21:26:14 2026
+| Command           : report_cdc -details
+| Design            : mpsoc_preset_wrapper
+| Device            : xczu9eg-ffvb1156
+| Speed File        : -2  PRODUCTION 1.30 05-15-2022
+| Design State      : Routed
+| Temperature Grade : E
+----------------------------------------------------------------------------------------------------------------------------------------------------------
+
+CDC Report
+
+ID     Severity  Count  Description
+-----  --------  -----  ------------------------------------------
+CDC-3  Info         12  1-bit synchronized with ASYNC_REG property
+
+Source Clock: input port clock
+Destination Clock: clk_pl_0
+CDC Type: No Common Primary Clock
+
+Row  ID     Severity  Description                                 Depth  Exception   Source (From)    Destination (To)
+---  -----  --------  ------------------------------------------  -----  ----------  ---------------  ---------------------------------------------------
+  1  CDC-3  Info      1-bit synchronized with ASYNC_REG property      3  False Path  cam_d[0]         mpsoc_preset_i/ov7670_0/inst/capture/meta_reg[0]/D
+  2  CDC-3  Info      1-bit synchronized with ASYNC_REG property      3  False Path  cam_d[1]         mpsoc_preset_i/ov7670_0/inst/capture/meta_reg[1]/D
+  3  CDC-3  Info      1-bit synchronized with ASYNC_REG property      3  False Path  cam_d[2]         mpsoc_preset_i/ov7670_0/inst/capture/meta_reg[2]/D
+  4  CDC-3  Info      1-bit synchronized with ASYNC_REG property      3  False Path  cam_d[3]         mpsoc_preset_i/ov7670_0/inst/capture/meta_reg[3]/D
+  5  CDC-3  Info      1-bit synchronized with ASYNC_REG property      3  False Path  cam_d[4]         mpsoc_preset_i/ov7670_0/inst/capture/meta_reg[4]/D
+  6  CDC-3  Info      1-bit synchronized with ASYNC_REG property      3  False Path  cam_d[5]         mpsoc_preset_i/ov7670_0/inst/capture/meta_reg[5]/D
+  7  CDC-3  Info      1-bit synchronized with ASYNC_REG property      3  False Path  cam_d[6]         mpsoc_preset_i/ov7670_0/inst/capture/meta_reg[6]/D
+  8  CDC-3  Info      1-bit synchronized with ASYNC_REG property      3  False Path  cam_d[7]         mpsoc_preset_i/ov7670_0/inst/capture/meta_reg[7]/D
+  9  CDC-3  Info      1-bit synchronized with ASYNC_REG property      2  False Path  cam_vsync        mpsoc_preset_i/ov7670_0/inst/capture/meta_reg[8]/D
+ 10  CDC-3  Info      1-bit synchronized with ASYNC_REG property      3  False Path  cam_href         mpsoc_preset_i/ov7670_0/inst/capture/meta_reg[9]/D
+ 11  CDC-3  Info      1-bit synchronized with ASYNC_REG property      2  False Path  cam_pclk         mpsoc_preset_i/ov7670_0/inst/capture/meta_reg[10]/D
+ 12  CDC-3  Info      1-bit synchronized with ASYNC_REG property      2  False Path  cam_sccb_sda_io  mpsoc_preset_i/ov7670_0/inst/sccb/sda_meta_reg/D

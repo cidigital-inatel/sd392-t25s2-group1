@@ -6,6 +6,12 @@ Python na CPU e envia os mesmos pixels à CNN em RTL pelo AXI DMA. O
 desenvolvimento da aplicação e da integração
 para a ZCU102 é conduzido por Hyago Vieira Lemes Barbosa Silva, no G1-CIDigital.
 
+## V0.1 com câmera OV7670
+
+Para usar a câmera e manter o desenho, siga o [roteiro da V0.1](docs/v0.1-ov7670.md).
+A V0 original usa o fluxo abaixo. Os scripts selecionam a câmera somente
+com a opção `--ov7670`.
+
 ## Estado da entrega
 
 | Verificação | Resultado |
