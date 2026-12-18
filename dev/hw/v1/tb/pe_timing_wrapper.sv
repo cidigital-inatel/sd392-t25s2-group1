@@ -1,7 +1,7 @@
 `timescale 1ns / 1ps
 
-// Benchmark only: registers around the PE make its internal paths measurable.
-// This is not the v1 NPU top and does not constrain board I/O.
+// Os registradores externos permitem medir os caminhos internos do PE isolado.
+// Este módulo de ensaio não define as restrições de E/S da placa.
 module pe_timing_wrapper (
     input  logic clk, rst, clear, in_valid,
     input  logic signed [7:0] data_in, weight_in,

@@ -1,0 +1,35 @@
+Copyright 1986-2022 Xilinx, Inc. All Rights Reserved. Copyright 2022-2024 Advanced Micro Devices, Inc. All Rights Reserved.
+--------------------------------------------------------------------------------------------------------------------------------------------------------
+| Tool Version      : Vivado v.2024.2 (lin64) Build 5239630 Fri Nov 08 22:34:34 MST 2024
+| Date              : Thu Dec 17 22:43:19 2026
+| Command           : report_cdc -details
+| Design            : npu_system_wrapper
+| Device            : xczu9eg-ffvb1156
+| Speed File        : -2  PRODUCTION 1.30 05-15-2022
+| Design State      : Routed
+| Temperature Grade : E
+--------------------------------------------------------------------------------------------------------------------------------------------------------
+
+CDC Report
+
+ID     Severity  Count  Description
+-----  --------  -----  ------------------------------------------
+CDC-3  Info         11  1-bit synchronized with ASYNC_REG property
+
+Source Clock: input port clock
+Destination Clock: clk_pl_0
+CDC Type: No Common Primary Clock
+
+Row  ID     Severity  Description                                 Depth  Exception   Source (From)  Destination (To)
+---  -----  --------  ------------------------------------------  -----  ----------  -------------  ---------------------------------------------------
+  1  CDC-3  Info      1-bit synchronized with ASYNC_REG property      2  False Path  cam_d[0]       npu_system_i/ov7670_camera/inst/data_meta_reg[0]/D
+  2  CDC-3  Info      1-bit synchronized with ASYNC_REG property      2  False Path  cam_d[1]       npu_system_i/ov7670_camera/inst/data_meta_reg[1]/D
+  3  CDC-3  Info      1-bit synchronized with ASYNC_REG property      2  False Path  cam_d[2]       npu_system_i/ov7670_camera/inst/data_meta_reg[2]/D
+  4  CDC-3  Info      1-bit synchronized with ASYNC_REG property      2  False Path  cam_d[3]       npu_system_i/ov7670_camera/inst/data_meta_reg[3]/D
+  5  CDC-3  Info      1-bit synchronized with ASYNC_REG property      2  False Path  cam_d[4]       npu_system_i/ov7670_camera/inst/data_meta_reg[4]/D
+  6  CDC-3  Info      1-bit synchronized with ASYNC_REG property      2  False Path  cam_d[5]       npu_system_i/ov7670_camera/inst/data_meta_reg[5]/D
+  7  CDC-3  Info      1-bit synchronized with ASYNC_REG property      2  False Path  cam_d[6]       npu_system_i/ov7670_camera/inst/data_meta_reg[6]/D
+  8  CDC-3  Info      1-bit synchronized with ASYNC_REG property      2  False Path  cam_d[7]       npu_system_i/ov7670_camera/inst/data_meta_reg[7]/D
+  9  CDC-3  Info      1-bit synchronized with ASYNC_REG property      2  False Path  cam_href       npu_system_i/ov7670_camera/inst/href_sync_reg[0]/D
+ 10  CDC-3  Info      1-bit synchronized with ASYNC_REG property      2  False Path  cam_pclk       npu_system_i/ov7670_camera/inst/pclk_sync_reg[0]/D
+ 11  CDC-3  Info      1-bit synchronized with ASYNC_REG property      2  False Path  cam_vsync      npu_system_i/ov7670_camera/inst/vsync_sync_reg[0]/D

@@ -16,11 +16,11 @@ Este repositório reúne o desenvolvimento de uma plataforma Edge-AI na ZCU102 c
 
 O plano do TCC prevê 24 semanas de execução, de setembro de 2026 a fevereiro de 2027.
 
-| Marco | Situação em 06/12/2026 |
+| Marco | Situação em 18/12/2026 |
 | --- | --- |
-| Piloto MNIST v0 | XSA com bitstream gerado em 17/11/2026 no Vivado 2024.2. Build da imagem PetaLinux e validação na ZCU102 pendentes. |
-| NPU v1 | Projeto PS/PL com 16 PEs sintetizado e roteado no Vivado 2024.2. XSA com bitstream gerado em 06/12/2026. Build PetaLinux e teste do DMA na ZCU102 pendentes. |
-| Detecção por câmera | Prevista após a validação da NPU v1 na placa. |
+| Piloto MNIST V0 | Desenho validado na ZCU102. A variante V0.1 com câmera tem XSA separado e aguarda teste físico do sensor. |
+| V1 de referência para DMA | 60 transferências do tile 4 × 4 validadas na ZCU102. |
+| [V1 com câmera e GEMM16](doc/zcu102-yolo-camera.md) | XSA com bitstream gerado. YOLO11n testado em simulação RTL com quadro RGB565. Faltam a imagem PetaLinux e o ensaio na placa. |
 
 As metas, os prazos e as evidências estão no [plano de trabalho e cronograma](doc/plano-e-cronograma.md). Os guias de reprodução estão no [índice da documentação](doc/index.md).
 
@@ -40,11 +40,18 @@ Para integrar ao PetaLinux 2024.2, importe o [XSA do piloto](dev/hw/v0/releases/
 
 ### NPU v1
 
-A v1 é desenvolvida sob a liderança técnica de Hyago Vieira Lemes Barbosa Silva. O primeiro marco na ZCU102 é validar pelo Linux uma multiplicação de matrizes INT8 com acumuladores INT32 pelo caminho DDR → DMA → lógica programável → DMA → DDR.
+A v1 é desenvolvida sob a liderança técnica de Hyago Vieira Lemes Barbosa Silva. O [XSA oficial da V1 para os próximos testes](dev/hw/v1/releases/camera_gemm/zcu102_npu_v1_camera_gemm.xsa) mantém o tile e acrescenta um motor de 256 MACs INT8 por ciclo de cálculo e uma entrada OV7670 com DMA próprio. O [XSA anterior](dev/hw/v1/releases/zcu102_npu_v1.xsa) fica como referência do ensaio de DMA com 16 PEs.
 
-O [guia da integração ZCU102](dev/hw/v1/README.md) reúne a arquitetura, a
-simulação e a geração do XSA. As etapas até a detecção por câmera estão no
-[acompanhamento da v1](doc/plano-e-cronograma.md#integração-da-v1).
+Consulte o [registro de experimentos](doc/plano-e-cronograma.md#experimentos-da-v1) para distinguir medições da placa, resultados de simulação e testes pendentes.
+
+Siga o [roteiro do YOLO11n na ZCU102](doc/zcu102-yolo-camera.md) para preparar o cartão SD, testar o detector sem a câmera e exibir as detecções no navegador. Consulte a [arquitetura](dev/hw/v1/README.md) para reproduzir a simulação e o projeto Vivado.
+
+A [exportação do modelo](dev/application/v1/docs/Documentacao_Exportacao_ONNX_YOLO_PCB.md)
+é ONNX FP32, opset 17. O [kit PetaLinux](dev/sw/v1/package_camera.sh) prepara o
+plano NPZ usado pelo software. Na resolução VGA, 81 convoluções densas e dois
+produtos matriciais da atenção usam o GEMM16. O ARM cuida dos demais
+operadores e da preparação e interpretação dos tensores. A [demonstração no PC](dev/sw/v1/yolo/README.md)
+permite conferir as caixas e repetir o ensaio com os pesos do MNIST.
 
 ## Componentes / Colaboradores
 

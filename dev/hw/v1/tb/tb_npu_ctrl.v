@@ -49,7 +49,7 @@ module tb_npu_ctrl;
                 while (!awready) @(posedge clk);
                 @(negedge clk); awvalid=0;
             end
-            // Hold BREADY low first: response must remain asserted.
+            // Mantém BREADY baixo no início e verifica se a resposta permanece válida.
             repeat (2) @(posedge clk);
             if (!bvalid || bresp != 2'b00) $fatal(1, "WRITE response missing/invalid");
             @(negedge clk); bready=1;
@@ -89,22 +89,22 @@ module tb_npu_ctrl;
         if (value !== 32'd42 || program_length !== 9'd42)
             $fatal(1, "INSTR_COUNT reset value incorrect: %h", value);
 
-        // AW then W in separate cycles; START must pulse for one cycle.
+        // Envia AW e W em ciclos distintos. START deve durar um único ciclo.
         axi_write(8'h0C, 32'h1, 1);
         if (start_count != 1) $fatal(1, "START pulse count incorrect: %0d", start_count);
         @(posedge clk); #1;
         if (start !== 1'b0) $fatal(1, "START should be a one-cycle pulse");
 
-        // A rejected START records a fresh error even with ERROR_CLEAR set.
+        // Um START rejeitado registra um novo erro mesmo com ERROR_CLEAR ativo.
         npu_busy=1;
-        axi_write(8'h0C, 32'h5, 0); // W before AW
+        axi_write(8'h0C, 32'h5, 0); // W antes de AW
         if (start_count != 1) $fatal(1, "START was incorrectly generated while BUSY");
         axi_read(8'h14, value);
         if (value[7:0] !== ERR_START_BUSY) $fatal(1, "START while BUSY not reported");
         axi_read(8'h10, value);
         if (value[0] !== 1'b1) $fatal(1, "BUSY status incorrect");
 
-        // DONE is sticky until software clears it (W1C bit 1).
+        // DONE permanece ativo até o software escrever 1 no bit 1 de CMD.
         npu_busy=0; npu_done=1; @(posedge clk); #1; npu_done=0;
         axi_read(8'h10, value);
         if (value[1] !== 1'b1) $fatal(1, "DONE was not latched");
@@ -112,14 +112,14 @@ module tb_npu_ctrl;
         axi_read(8'h10, value);
         if (value[1] !== 1'b0) $fatal(1, "DONE W1C clear failed");
 
-        // The low two bytes configure 256 words. Unstrobed bytes are ignored.
+        // Os dois bytes baixos configuram 256 palavras. WSTRB seleciona os bytes escritos.
         wstrb=4'b0011;
         axi_write(8'h08, 32'hDEAD0100, 1);
         axi_read(8'h08, value);
         if (value !== 32'd256 || program_length !== 9'd256)
             $fatal(1, "256-word instruction count was not stored");
 
-        // Changing only the low byte to 1 would produce 257 words.
+        // Alterar apenas o byte baixo para 1 daria um total inválido de 257 palavras.
         wstrb=4'b0001;
         axi_write(8'h08, 32'd1, 0);
         axi_read(8'h08, value);
@@ -129,7 +129,7 @@ module tb_npu_ctrl;
         if (value[7:0] !== ERR_INSTR_COUNT)
             $fatal(1, "Out-of-range instruction count was not reported");
 
-        // Clear the high byte and attempt to start with no configured program.
+        // Zera o byte alto e tenta iniciar sem programa configurado.
         wstrb=4'b0010;
         axi_write(8'h08, 32'd0, 1);
         axi_read(8'h08, value);
@@ -141,7 +141,7 @@ module tb_npu_ctrl;
         axi_read(8'h14, value);
         if (value[7:0] !== ERR_INSTR_COUNT) $fatal(1, "Empty-program START was not reported");
 
-        // A held scheduler error can be cleared without being latched again.
+        // Limpar um erro mantido pelo escalonador não deve registrá-lo de novo.
         npu_error=8'h03; npu_error_valid=1;
         axi_read(8'h14, value);
         if (value[7:0] !== 8'h03) $fatal(1, "NPU error not captured");

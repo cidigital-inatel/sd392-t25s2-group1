@@ -1,0 +1,2 @@
+#!/bin/sh
+exec /usr/bin/python3 /usr/share/pcb-detector/pcb_yolo.py --model /usr/share/pcb-detector/pcb.npz --backend npu "$@"

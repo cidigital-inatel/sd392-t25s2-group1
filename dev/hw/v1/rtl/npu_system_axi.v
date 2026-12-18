@@ -1,7 +1,8 @@
 `timescale 1ns / 1ps
 
-// One INT8 tile job per program. The PS owns the two DMA transfers.
-module npu_system_axi (
+// O PS programa os dois canais DMA e uma instrução por pacote.
+// 0x4100 seleciona o tile 4 x 4. Com ENABLE_GEMM, 0x4101 seleciona o GEMM16.
+module npu_system_axi #(parameter integer ENABLE_GEMM = 0) (
     (* X_INTERFACE_INFO = "xilinx.com:signal:clock:1.0 aclk CLK" *)
     (* X_INTERFACE_PARAMETER = "ASSOCIATED_BUSIF S_AXI:S_AXIS:M_AXIS, ASSOCIATED_RESET aresetn" *)
     input  wire        aclk,
@@ -69,6 +70,8 @@ module npu_system_axi (
     (* X_INTERFACE_INFO = "xilinx.com:interface:axis:1.0 M_AXIS TLAST" *)
     output wire        m_axis_tlast
 );
+    wire [7:0] descriptor;
+    reg gemm_active;
     wire start, scheduler_busy, scheduler_done;
     wire fetch_start, fetch_abort;
     wire [3:0] error_code;
@@ -88,6 +91,7 @@ module npu_system_axi (
 
     wire tile_resetn = aresetn && !fetch_abort;
     wire accept_input = compute_active && !input_closed && tile_resetn;
+    // O fim da operação exige o aceite de TLAST na saída externa do buffer.
     wire frame_finished = compute_active && !fetch_abort &&
                           m_axis_tvalid && m_axis_tready && m_axis_tlast;
     wire [63:0] tile_in_data;
@@ -98,6 +102,7 @@ module npu_system_axi (
     wire tile_out_valid, tile_out_ready, tile_out_last;
 
     npu_ctrl #(
+        .NPU_VERSION(ENABLE_GEMM ? 32'h00010001 : 32'h00010000),
         .C_S_AXI_ADDR_WIDTH(16),
         .ENABLE_INSTRUCTION_WRITES(1)
     ) control (
@@ -124,13 +129,13 @@ module npu_system_axi (
         .load_en(), .compute_en(), .store_en(), .invalid_instr(), .instruction_accept()
     );
 
-    // The scheduler validates the instruction before opening the stream.
-    sched_disp #(.TILE_ONLY(1)) scheduler (
+    // O escalonador valida a instrução antes de liberar a entrada AXI4-Stream.
+    sched_disp #(.TILE_ONLY(1), .ENABLE_GEMM(ENABLE_GEMM)) scheduler (
         .clk(aclk), .rst_n(aresetn), .start(start), .num_tasks(program_length),
         .busy(scheduler_busy), .done(scheduler_done), .error(), .err_code(error_code),
         .instr_valid(instr_valid), .instr_ready(instr_ready), .instr_data(instruction),
         .u_ready({1'b0, !compute_active && !needs_reset, 1'b0}),
-        .u_start(unit_start), .u_op(), .u_arg(), .u_done({1'b0, frame_finished, 1'b0}),
+        .u_start(unit_start), .u_op(), .u_arg(descriptor), .u_done({1'b0, frame_finished, 1'b0}),
         .fetch_start(fetch_start), .fetch_abort(fetch_abort), .u_failed(tile_failed)
     );
 
@@ -145,16 +150,44 @@ module npu_system_axi (
         .m_axis_tready(tile_in_ready), .m_axis_tlast(tile_in_last)
     );
 
+    // Mantém o motor selecionado até o fim da operação, mesmo com pausas do DMA.
+    always @(posedge aclk) begin
+        if (!tile_resetn) gemm_active <= 0;
+        else if (unit_start[1]) gemm_active <= ENABLE_GEMM && descriptor == 8'h01;
+    end
+    wire legacy_ready, legacy_valid, legacy_last;
+    wire [31:0] legacy_data;
+    wire [3:0] legacy_keep;
     npu_tile_axis tile (
         .aclk(aclk), .aresetn(tile_resetn),
-        .s_axis_tdata(tile_in_data), .s_axis_tkeep(tile_in_keep), .s_axis_tvalid(tile_in_valid),
-        .s_axis_tready(tile_in_ready), .s_axis_tlast(tile_in_last),
-        .m_axis_tdata(tile_out_data), .m_axis_tkeep(tile_out_keep), .m_axis_tvalid(tile_out_valid),
-        .m_axis_tready(tile_out_ready), .m_axis_tlast(tile_out_last)
+        .s_axis_tdata(tile_in_data), .s_axis_tkeep(tile_in_keep),
+        .s_axis_tvalid(tile_in_valid && !gemm_active),
+        .s_axis_tready(legacy_ready), .s_axis_tlast(tile_in_last),
+        .m_axis_tdata(legacy_data), .m_axis_tkeep(legacy_keep), .m_axis_tvalid(legacy_valid),
+        .m_axis_tready(tile_out_ready && !gemm_active), .m_axis_tlast(legacy_last)
     );
+    wire gemm_ready, gemm_valid, gemm_last;
+    wire [31:0] gemm_data;
+    generate if (ENABLE_GEMM) begin: panels
+        npu_gemm16 engine (
+            .clk(aclk), .resetn(tile_resetn), .din(tile_in_data), .keep(tile_in_keep),
+            .valid(tile_in_valid && gemm_active), .last(tile_in_last), .ready(gemm_ready),
+            .dout(gemm_data), .out_valid(gemm_valid), .out_last(gemm_last),
+            .out_ready(tile_out_ready && gemm_active));
+    end else begin: legacy_only
+        assign gemm_ready = 0;
+        assign gemm_valid = 0;
+        assign gemm_last = 0;
+        assign gemm_data = 0;
+    end endgenerate
+    assign tile_in_ready = gemm_active ? gemm_ready : legacy_ready;
+    assign tile_out_data = gemm_active ? gemm_data : legacy_data;
+    assign tile_out_keep = gemm_active ? 4'hf : legacy_keep;
+    assign tile_out_valid = gemm_active ? gemm_valid : legacy_valid;
+    assign tile_out_last = gemm_active ? gemm_last : legacy_last;
 
-    // Preserve an already-presented beat under backpressure until DMA accepts it
-    // or software resets the interface. Abort alone cannot withdraw TVALID.
+    // Uma palavra já oferecida ao DMA deve manter TVALID até o aceite ou reset.
+    // Por isso, o cancelamento da busca não limpa o buffer de saída.
     dpu_data_mover #(.DATA_WIDTH(32)) output_buffer (
         .aclk(aclk), .aresetn(aresetn),
         .s_axis_tdata(tile_out_data), .s_axis_tkeep(tile_out_keep), .s_axis_tvalid(tile_out_valid),
@@ -172,7 +205,7 @@ module npu_system_axi (
             needs_reset    <= 1'b0;
         end else if (fetch_abort) begin
             if (compute_active)
-                needs_reset <= 1'b1; // DMA may have received only a fragment of the frame.
+                needs_reset <= 1'b1; // O DMA pode ter recebido apenas parte do pacote.
             compute_active <= 1'b0;
             input_closed   <= 1'b0;
             waiting_status <= 1'b0;
@@ -185,6 +218,7 @@ module npu_system_axi (
         end else if (compute_active) begin
             if (s_axis_tvalid && s_axis_tready && s_axis_tlast)
                 input_closed <= 1'b1;
+            // A primeira palavra da resposta traz o estado da operação.
             if (waiting_status && tile_out_valid && tile_out_ready) begin
                 waiting_status <= 1'b0;
                 tile_failed    <= (tile_out_data != 0);

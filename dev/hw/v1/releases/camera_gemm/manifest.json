@@ -1,0 +1,22 @@
+{
+  "board": "ZCU102",
+  "vivado": "2024.2",
+  "version": "0x00010001",
+  "xsa": "zcu102_npu_v1_camera_gemm.xsa",
+  "xsa_sha256": "fcc433bf47e9283e2d8c4e5527e006a1c5a3042509f00c40d1989acefd8b006d",
+  "bit_sha256": "c353660cff24dbf2fd0c702e80546fc57e91f4df569469ebe80822cbe3ca81ce",
+  "timing_ns": {
+    "wns": 3.777,
+    "whs": 0.011,
+    "wpws": 3.5
+  },
+  "addresses": {
+    "axi_dma_0": "0xa0000000",
+    "npu_reset_gpio": "0xa0010000",
+    "npu_system_0": "0xa0020000",
+    "camera_dma": "0xa0030000",
+    "camera_gpio": "0xa0040000"
+  },
+  "petalinux_build": "pending",
+  "physical_board_test": "pending"
+}

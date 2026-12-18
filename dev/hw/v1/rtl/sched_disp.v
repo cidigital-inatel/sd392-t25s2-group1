@@ -1,39 +1,25 @@
 `timescale 1ns / 1ps
-// -----------------------------------------------------------------------------
-// sched_disp.v  -  Scheduler/Dispatcher (versao 2)
-//
-// Recebe instrucoes do fetch/decoder (handshake valid/ready), uma por vez,
-// confere se sao validas e despacha cada uma para a unidade certa:
-//   unidade 0 = LOAD    (futuro: data mover - traz dados/pesos da memoria)
-//   unidade 1 = COMPUTE (futuro: PEs - fazem as contas da CNN)
-//   unidade 2 = STORE   (futuro: data mover - devolve o resultado)
-// So aceita a proxima instrucao depois que a anterior terminou (em ordem).
-//
-// Formato da instrucao v1 (igual ao instruction_decoder), 16 bits:
-//   [15:14] unit_id   0=LOAD 1=COMPUTE 2=STORE (3 = invalido)
-//   [13:12] reservado (deve ser 0)
-//   [11:8]  opcode    LOAD: 1=pesos 2=entrada
-//                     COMPUTE: 1=CONV 2=POOL+ReLU 3=FC 4=ARGMAX
-//                     STORE: 1=resultado
-//   [7:0]   arg       indice do descritor
-//
-// Parte "scheduler" : WAIT_INSTR, CHECK, NEXT  (decide)
-// Parte "dispatcher": ISSUE, WAIT_DONE + modulo dispatch.v  (entrega)
-//
-// Convencoes: clock unico; reset sincrono ativo em 0 (rst_n).
-// start, done e u_start sao pulsos de 1 ciclo. A contagem vai de 1 a
-// 2**PROGRAM_ADDR_WIDTH e usa a mesma largura do program_length do fetch.
-// Ligue fetch_start e fetch_abort ao start e abort do fetch no mesmo clock.
-// -----------------------------------------------------------------------------
+// Escalonador de instruções em ordem. Só aceita a próxima após a conclusão da atual.
+// A busca entrega uma palavra de 16 bits quando instr_valid e instr_ready estão ativos.
+// Os bits [15:14] escolhem LOAD (0), COMPUTE (1) ou STORE (2). O valor 3 é inválido.
+// Os bits [13:12] são reservados e devem valer zero. O código da operação fica
+// em [11:8] e o descritor em [7:0]. O decodificador geral também atende aos testes
+// das unidades simuladas de carga e armazenamento.
+// Na integração AXI, TILE_ONLY exige uma única instrução COMPUTE por programa.
+// O descritor 0 seleciona o tile 4 x 4 (0x4100). O descritor 1 seleciona o
+// GEMM16 (0x4101) quando ENABLE_GEMM está ativo. O PS controla o DMA.
+// O reset é síncrono e ativo em nível baixo. fetch_abort cancela a busca e
+// sinaliza o erro ao controlador. Cada despacho gera um pulso em u_start.
 module sched_disp #(
     parameter [15:0] TIMEOUT_CYCLES = 16'd16384,
     parameter integer PROGRAM_ADDR_WIDTH = 8,
-    parameter integer TILE_ONLY = 0
+    parameter integer TILE_ONLY = 0,
+    parameter integer ENABLE_GEMM = 0
 )(
     input  wire        clk,
     input  wire        rst_n,
 
-    // Controle (futuramente: registradores AXI4-Lite)
+    // Controle do programa pelos registradores AXI4-Lite
     input  wire        start,
     input  wire [PROGRAM_ADDR_WIDTH:0] num_tasks,
     output wire        busy,
@@ -41,22 +27,22 @@ module sched_disp #(
     output wire        error,
     output reg  [3:0]  err_code,
 
-    // Entrada de instrucoes (vindo do fetch/decoder)
-    input  wire        instr_valid,   // "tenho uma instrucao para voce"
-    output wire        instr_ready,   // "pode mandar, estou esperando"
+    // Interface com a busca e a decodificação de instruções
+    input  wire        instr_valid,   // A busca oferece uma instrução válida
+    output wire        instr_ready,   // O escalonador pode aceitar a instrução
     input  wire [15:0] instr_data,
 
-    // Unidades de execucao (bit 0 = LOAD, bit 1 = COMPUTE, bit 2 = STORE)
+    // Unidades de execução (bit 0 = LOAD, bit 1 = COMPUTE, bit 2 = STORE)
     input  wire [2:0]  u_ready,
     output wire [2:0]  u_start,
-    output wire [3:0]  u_op,          // compartilhado: so a unidade com start le
-    output wire [7:0]  u_arg,         // compartilhado
+    output wire [3:0]  u_op,          // Apenas a unidade acionada lê a operação
+    output wire [7:0]  u_arg,         // Descritor da operação em curso
     input  wire [2:0]  u_done,
 
-    // Pulsos de inicio aceito e de cancelamento do programa no fetch.
+    // Pulsos de início aceito e de cancelamento do programa na busca.
     output wire        fetch_start,
     output reg         fetch_abort,
-    // In TILE_ONLY mode, u_failed qualifies the completion from the tile.
+    // Em TILE_ONLY, u_failed indica erro na resposta da unidade de cálculo.
     input  wire        u_failed
 );
 
@@ -70,17 +56,17 @@ module sched_disp #(
                      S_DONE       = 3'd6,
                      S_ERROR      = 3'd7;
 
-    // ---------------- Codigos de erro ----------------
+    // ---------------- Códigos de erro ----------------
     localparam [3:0] E_NONE            = 4'd0,
                      E_ZERO_TASKS      = 4'd1,  // start com num_tasks == 0
                      E_BAD_UNIT        = 4'd2,  // unit_id == 3
                      E_RSVD_BITS       = 4'd3,  // bits reservados != 0
-                     E_BAD_OPCODE      = 4'd4,  // opcode invalido para a unidade
-                     E_TIMEOUT_DONE    = 4'd5,  // unidade nao terminou
-                     E_SPURIOUS_DONE   = 4'd6,  // done sem ninguem esperar
+                     E_BAD_OPCODE      = 4'd4,  // opcode inválido para a unidade
+                     E_TIMEOUT_DONE    = 4'd5,  // unidade não terminou
+                     E_SPURIOUS_DONE   = 4'd6,  // conclusão sem operação em curso
                      E_TIMEOUT_READY   = 4'd7,  // unidade nunca ficou livre
-                     E_TIMEOUT_INSTR   = 4'd8,  // fetch nao entregou instrucao
-                     E_WRONG_UNIT_DONE = 4'd9,  // done de unidade nao despachada
+                     E_TIMEOUT_INSTR   = 4'd8,  // a busca não entregou a instrução
+                     E_WRONG_UNIT_DONE = 4'd9,  // done de unidade não despachada
                      E_TASK_COUNT_RANGE = 4'd10,
                      E_UNSUPPORTED_INSTR = 4'd11,
                      E_EXECUTION_FAILED = 4'd12;
@@ -90,17 +76,17 @@ module sched_disp #(
     localparam [1:0] U_LOAD = 2'd0, U_COMPUTE = 2'd1, U_STORE = 2'd2;
 
     reg [2:0]  state;
-    reg [PROGRAM_ADDR_WIDTH:0] idx;       // quantas instrucoes ja terminaram
-    reg [PROGRAM_ADDR_WIDTH:0] n_tasks;   // copia de num_tasks feita no start
-    reg [15:0] instr_reg;  // instrucao atual (guardada)
-    reg [15:0] timer;      // contador de espera (timeout)
+    reg [PROGRAM_ADDR_WIDTH:0] idx;       // instruções concluídas
+    reg [PROGRAM_ADDR_WIDTH:0] n_tasks;   // tamanho do programa capturado no início
+    reg [15:0] instr_reg;  // instrução em execução
+    reg [22:0] timer;      // ciclos de espera no estado atual
 
-    // Campos da instrucao atual
+    // Campos da instrução atual
     wire [1:0] i_unit = instr_reg[15:14];
     wire [1:0] i_rsvd = instr_reg[13:12];
     wire [3:0] i_op   = instr_reg[11:8];
 
-    // Opcode valido para a unidade escolhida?
+    // Verifica se a unidade selecionada aceita o código da operação.
     reg i_op_ok;
     always @(*) begin
         case (i_unit)
@@ -111,7 +97,7 @@ module sched_disp #(
         endcase
     end
 
-    // ---------------- Dispatcher (entrega) ----------------
+    // Seleção da unidade de execução
     wire sel_ready, sel_done, other_done;
     dispatch u_dispatch (
         .sel(i_unit),
@@ -124,7 +110,7 @@ module sched_disp #(
         .other_done(other_done)
     );
 
-    // ---------------- Saidas e inicio do programa ----------------
+    // ---------------- Saídas e início do programa ----------------
     wire any_done = |u_done;
     wire accept_start = rst_n && start &&
                         ((state == S_IDLE && !any_done) ||
@@ -132,7 +118,7 @@ module sched_disp #(
     wire task_count_in_range = (num_tasks <= MAX_TASKS) &&
                                ((TILE_ONLY == 0) || (num_tasks == 1));
 
-    // Busy cobre o pulso de DONE e o ciclo em que o fetch recebe abort.
+    // busy inclui o pulso de conclusão e o ciclo de cancelamento da busca.
     assign busy        = ((state != S_IDLE) && (state != S_ERROR)) || fetch_abort;
     assign done        = (state == S_DONE);
     assign error       = (state == S_ERROR);
@@ -141,8 +127,8 @@ module sched_disp #(
     assign u_arg       = instr_reg[7:0];
 
     assign fetch_start = accept_start && (num_tasks != 0) && task_count_in_range;
-    // Each rejected command or execution fault raises a pulse, including a
-    // second rejection while STATUS is still in ERROR.
+    // Cada falha gera um pulso de fetch_abort, inclusive quando um segundo
+    // comando é rejeitado antes de o software limpar o erro anterior.
     task fail_with(input [3:0] code);
         begin
             state       <= S_ERROR;
@@ -151,7 +137,7 @@ module sched_disp #(
         end
     endtask
 
-    // ---------------- Logica sequencial ----------------
+    // ---------------- Lógica sequencial ----------------
     always @(posedge clk) begin
         fetch_abort <= 1'b0;
         if (!rst_n) begin
@@ -162,11 +148,11 @@ module sched_disp #(
             timer     <= 16'd0;
             err_code  <= E_NONE;
         end else if (any_done && (state != S_WAIT_DONE) && (state != S_ERROR)) begin
-            // Prioridade maxima: done que ninguem pediu (inclui done duplicado)
+            // Uma conclusão fora de S_WAIT_DONE tem prioridade, inclusive se for duplicada.
             fail_with(E_SPURIOUS_DONE);
         end else begin
             case (state)
-                // Em ERROR, o fetch precisa receber abort antes de um novo start.
+                // Aguarda o cancelamento da busca antes de aceitar outra partida.
                 S_IDLE, S_ERROR: begin
                     if (accept_start) begin
                         if (num_tasks == 0) begin
@@ -183,7 +169,7 @@ module sched_disp #(
                     end
                 end
 
-                // ---- scheduler: recebe a instrucao ----
+                // Recebe uma instrução da busca.
                 S_WAIT_INSTR: begin
                     if (instr_valid) begin          // instr_ready = 1 aqui
                         instr_reg <= instr_data;
@@ -196,7 +182,7 @@ module sched_disp #(
                     end
                 end
 
-                // ---- scheduler: valida a instrucao uma vez ----
+                // Valida os campos e as operações habilitadas nesta integração.
                 S_CHECK: begin
                     if (i_unit == 2'd3) begin
                         fail_with(E_BAD_UNIT);
@@ -204,17 +190,18 @@ module sched_disp #(
                         fail_with(E_RSVD_BITS);
                     end else if (!i_op_ok) begin
                         fail_with(E_BAD_OPCODE);
-                    end else if (TILE_ONLY != 0 && instr_reg != 16'h4100) begin
+                    end else if (TILE_ONLY != 0 && instr_reg != 16'h4100 &&
+                                 !(ENABLE_GEMM && instr_reg == 16'h4101)) begin
                         fail_with(E_UNSUPPORTED_INSTR);
                     end else begin
                         state <= S_ISSUE;
                     end
                 end
 
-                // ---- dispatcher: espera e conta cada ciclo ate o despacho ----
+                // Conta os ciclos até a unidade aceitar o despacho.
                 S_ISSUE: begin
                     if (sel_ready) begin
-                        // ready confirmado no mesmo ciclo: u_start foi enviado
+                        // A unidade aceitou o pulso de u_start nesta borda.
                         timer <= 16'd0;
                         state <= S_WAIT_DONE;
                     end else if (timer == TIMEOUT_CYCLES - 1) begin
@@ -224,7 +211,8 @@ module sched_disp #(
                     end
                 end
 
-                // ---- dispatcher: espera a unidade escolhida terminar ----
+                // O GEMM16 pode devolver até 256 blocos. Seu prazo de conclusão é de
+                // 4.194.304 ciclos. As demais operações usam TIMEOUT_CYCLES.
                 S_WAIT_DONE: begin
                     if (other_done) begin
                         fail_with(E_WRONG_UNIT_DONE);
@@ -234,14 +222,15 @@ module sched_disp #(
                         end else begin
                             state <= S_NEXT;
                         end
-                    end else if (timer == TIMEOUT_CYCLES - 1) begin
+                    end else if (timer == ((ENABLE_GEMM && instr_reg == 16'h4101) ?
+                                          23'd4194303 : TIMEOUT_CYCLES - 1)) begin
                         fail_with(E_TIMEOUT_DONE);
                     end else begin
                         timer <= timer + 1'b1;
                     end
                 end
 
-                // ---- scheduler: proxima instrucao ou fim ----
+                // Avança para a próxima instrução ou encerra o programa.
                 S_NEXT: begin
                     if (idx == n_tasks - 1'b1) begin
                         state <= S_DONE;

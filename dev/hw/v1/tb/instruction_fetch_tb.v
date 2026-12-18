@@ -21,7 +21,7 @@ module instruction_fetch_tb;
     reg instr_ready;
 
     // ==========================================
-    // 2. SAIDAS DO INSTRUCTION FETCH
+    // 2. SAÍDAS DO MÓDULO DE BUSCA
     // ==========================================
 
     wire [15:0] instruction;
@@ -30,7 +30,7 @@ module instruction_fetch_tb;
     wire busy;
     wire done;
 
-    // Variaveis auxiliares de verificacao
+    // Variáveis auxiliares de verificação
     integer received;
     integer executions;
     integer errors;
@@ -40,7 +40,7 @@ module instruction_fetch_tb;
     reg [ADDR_WIDTH:0] held_pc;
 
     // ==========================================
-    // 3. INSTANCIA DO INSTRUCTION FETCH
+    // 3. INSTÂNCIA DO MÓDULO DE BUSCA
     // ==========================================
 
     instruction_fetch #(
@@ -66,7 +66,7 @@ module instruction_fetch_tb;
     );
 
     // ==========================================
-    // 4. GERACAO DO CLOCK - 100 MHz
+    // 4. GERAÇÃO DO CLOCK - 100 MHz
     // ==========================================
 
     initial clk = 1'b0;
@@ -74,7 +74,7 @@ module instruction_fetch_tb;
     always #5 clk = ~clk;
 
     // ==========================================
-    // 5. CARREGAMENTO DA MEMORIA
+    // 5. CARREGAMENTO DA MEMÓRIA
     // ==========================================
 
     task write_instruction;
@@ -97,7 +97,7 @@ module instruction_fetch_tb;
     endtask
 
     // ==========================================
-    // 6. INICIO DE UMA EXECUCAO
+    // 6. INÍCIO DE UMA EXECUÇÃO
     // ==========================================
 
     task start_program;
@@ -113,7 +113,7 @@ module instruction_fetch_tb;
     endtask
 
     // ==========================================
-    // 7. VERIFICACAO DAS INSTRUCOES RECEBIDAS
+    // 7. VERIFICAÇÃO DAS INSTRUÇÕES RECEBIDAS
     // ==========================================
 
     always @(posedge clk) begin
@@ -154,7 +154,7 @@ module instruction_fetch_tb;
     end
 
     // ==========================================
-    // 8. ESTIMULOS DA SIMULACAO
+    // 8. ESTÍMULOS DA SIMULAÇÃO
     // ==========================================
 
     initial begin
@@ -171,7 +171,7 @@ module instruction_fetch_tb;
         executions = 0;
         errors     = 0;
 
-        // Instrucoes esperadas
+        // Instruções esperadas
         expected[0] = 16'h0000;
         expected[1] = 16'h0105;
         expected[2] = 16'h020A;
@@ -182,7 +182,7 @@ module instruction_fetch_tb;
         repeat (2) @(negedge clk);
         reset = 1'b0;
 
-        // Carrega a memoria
+        // Carrega a memória
         write_instruction(0, expected[0]);
         write_instruction(1, expected[1]);
         write_instruction(2, expected[2]);
@@ -190,7 +190,7 @@ module instruction_fetch_tb;
         write_instruction(4, expected[4]);
 
         // ======================================
-        // PRIMEIRA EXECUCAO
+        // PRIMEIRA EXECUÇÃO
         // ======================================
 
         $display("INICIO DA PRIMEIRA EXECUCAO");
@@ -199,17 +199,17 @@ module instruction_fetch_tb;
 
         start_program;
 
-        // Aguarda duas instrucoes serem aceitas
+        // Aguarda duas instruções serem aceitas
         wait (received == 2);
 
-        // Pausa o Scheduler
+        // Pausa o escalonador
         @(negedge clk);
         instr_ready = 1'b0;
 
         held_instruction = instruction;
         held_pc = pc;
 
-        // Mantem a pausa por tres ciclos
+        // Mantém a pausa por três ciclos
         repeat (3) begin
 
             @(negedge clk);
@@ -230,7 +230,7 @@ module instruction_fetch_tb;
 
         $display("FIM DO TESTE DE PAUSA");
 
-        // Libera o Scheduler
+        // Libera o escalonador
         instr_ready = 1'b1;
 
         // Aguarda o fim do programa
@@ -260,7 +260,7 @@ module instruction_fetch_tb;
         end
 
         // ======================================
-        // SEGUNDA EXECUCAO - SEM RESET
+        // SEGUNDA EXECUÇÃO - SEM RESET
         // ======================================
 
         received = 0;
@@ -300,7 +300,7 @@ module instruction_fetch_tb;
     end
 
     // ==========================================
-    // 9. TIMEOUT DE SEGURANCA
+    // 9. LIMITE DE ESPERA DE SEGURANÇA
     // ==========================================
 
     initial begin

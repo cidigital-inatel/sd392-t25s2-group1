@@ -4,13 +4,13 @@
 module instruction_decoder_tb;
 
     // ==========================================
-    // 1. ENTRADA DO DECODER
+    // 1. ENTRADA DO DECODIFICADOR
     // ==========================================
 
     reg [15:0] instruction;
 
     // ==========================================
-    // 2. SAIDAS DO DECODER
+    // 2. SAÍDAS DO DECODIFICADOR
     // ==========================================
 
     wire [1:0] unit_id;
@@ -26,7 +26,7 @@ module instruction_decoder_tb;
     integer errors;
 
     // ==========================================
-    // 3. INSTANCIA DO INSTRUCTION DECODER
+    // 3. INSTÂNCIA DO DECODIFICADOR
     // ==========================================
 
     instruction_decoder dut (
@@ -45,7 +45,7 @@ module instruction_decoder_tb;
     );
 
     // ==========================================
-    // 4. VERIFICACAO AUTOMATICA
+    // 4. VERIFICAÇÃO AUTOMÁTICA
     // ==========================================
 
     task check_instruction;
@@ -121,14 +121,14 @@ module instruction_decoder_tb;
             1, 0, 0, 0
         );
 
-        // O opcode 2 na unidade 0 e LOAD de entrada.
+        // O opcode 2 na unidade 0 é LOAD de entrada.
         check_instruction(
             16'h020A,
             2'b00, 2'b00, 4'h2, 8'h0A,
             1, 0, 0, 0
         );
 
-        // O mesmo opcode na unidade 1 e COMPUTE.
+        // O mesmo opcode na unidade 1 é COMPUTE.
         check_instruction(
             16'h420A,
             2'b01, 2'b00, 4'h2, 8'h0A,
@@ -142,7 +142,7 @@ module instruction_decoder_tb;
             0, 0, 1, 0
         );
 
-        // O opcode 3 nao e valido na unidade LOAD.
+        // O opcode 3 não é válido na unidade LOAD.
         check_instruction(
             16'h0307,
             2'b00, 2'b00, 4'h3, 8'h07,
@@ -156,21 +156,21 @@ module instruction_decoder_tb;
             0, 0, 0, 1
         );
 
-        // Bits reservados invalidos
+        // Bits reservados inválidos
         check_instruction(
             16'h120A,
             2'b00, 2'b01, 4'h2, 8'h0A,
             0, 0, 0, 1
         );
 
-        // O opcode 1 na unidade COMPUTE seleciona a operacao de convolucao.
+        // O código 1 é válido na unidade COMPUTE.
         check_instruction(
             16'h41AB,
             2'b01, 2'b00, 4'h1, 8'hAB,
             0, 1, 0, 0
         );
 
-        // O opcode 2 nao e valido na unidade STORE.
+        // O opcode 2 não é válido na unidade STORE.
         check_instruction(
             16'h82CD,
             2'b10, 2'b00, 4'h2, 8'hCD,

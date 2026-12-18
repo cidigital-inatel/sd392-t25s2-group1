@@ -1,0 +1,40 @@
+#!/bin/sh
+# Capture evidence from a real ZCU102. Stop on the first failed hardware check.
+set -eu
+case "${1:-}" in
+    ""|--camera) ;;
+    *) echo 'Uso: pcb-bench [--camera]' >&2; exit 2 ;;
+esac
+if [ "$#" -gt 1 ]; then echo 'Uso: pcb-bench [--camera]' >&2; exit 2; fi
+artifacts=$(mktemp -d /tmp/pcb-bench.XXXXXX)
+echo "Resultados em $artifacts"
+cd "$artifacts"
+report() {
+    grep -Ei 'dma|a0030000' /proc/interrupts > interrupts-after.log || :
+    dmesg | grep -Ei 'npu|ov7670|dma|a00[0-4]0000' > kernel.log || :
+}
+trap report EXIT
+modprobe npu_tile_dma
+grep -Ei 'a00[0-4]0000' /proc/iomem > iomem.log || :
+grep -Ei 'dma|a0030000' /proc/interrupts > interrupts-before.log || :
+npu-v1-test --device /dev/npu_tile --repeat 20 > tile.log
+cat tile.log
+npu-gemm-test --device /dev/npu_tile > gemm.log
+cat gemm.log
+pcb-self-test > self-test.log
+tail -n 1 self-test.log
+input=/usr/share/pcb-detector/fixtures/pcb-vga.png
+if [ "${1:-}" = --camera ]; then
+    modprobe ov7670_frame
+    python3 /usr/share/ov7670/capture.py --repeat 20 --output frame.png > capture.json
+    cat capture.json
+    input=frame.png
+fi
+for size in 640x480 320x256; do
+    echo "YOLO $size"
+    pcb-detect "$input" --size "$size" --repeat 5 --output "result-$size.png" > "result-$size.json"
+    python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["benchmark"])' "result-$size.json"
+done
+pcb-detect "$input" --size 640x480 --profile > profile-vga.json
+npu-gemm-test --device /dev/npu_tile > gemm-after.log
+echo "PASS PCB bench · $artifacts"

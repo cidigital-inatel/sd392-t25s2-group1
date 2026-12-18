@@ -1,16 +1,16 @@
 `timescale 1ns / 1ps
 // -----------------------------------------------------------------------------
-// tb_sched_disp.sv  -  Testbench autoverificavel do sched_disp (versao 2)
+// tb_sched_disp.sv  -  Banco de testes com verificação automática do sched_disp (versão 2)
 //
 // Monta: mock_fetch (programa) -> sched_disp -> 3 x mock_unit (LOAD/COMPUTE/STORE)
-// Entradas mudam na borda de DESCIDA do clock; o DUT reage na SUBIDA.
+// As entradas mudam na borda de descida. O módulo reage na borda de subida.
 // Resultado final: "RESULTADO: PASS" ou "RESULTADO: FAIL (N erros)".
 // -----------------------------------------------------------------------------
 module tb_sched_disp;
 
     localparam CLK_PERIOD = 10;   // 100 MHz
 
-    // Codigos de erro (iguais aos do DUT)
+    // Códigos de erro (iguais aos do DUT)
     localparam [3:0] E_NONE = 4'd0, E_ZERO_TASKS = 4'd1, E_BAD_UNIT = 4'd2,
                      E_RSVD_BITS = 4'd3, E_BAD_OPCODE = 4'd4, E_TIMEOUT_DONE = 4'd5,
                      E_SPURIOUS_DONE = 4'd6, E_TIMEOUT_READY = 4'd7,
@@ -42,7 +42,7 @@ module tb_sched_disp;
     reg         fetch_stall = 1'b0;
     reg  [15:0] lat_load = 16'd3, lat_comp = 16'd3, lat_store = 16'd3;
     reg  [1:0]  mode_load = 2'd0, mode_comp = 2'd0, mode_store = 2'd0;
-    reg  [2:0]  ready_block = 3'b000;  // forca u_ready[i] = 0
+    reg  [2:0]  ready_block = 3'b000;  // força u_ready[i] = 0
     reg  [2:0]  inj_done = 3'b000;     // injeta done falso na unidade i
     wire [2:0]  mock_ready, mock_done;
 
@@ -52,7 +52,7 @@ module tb_sched_disp;
     always #(CLK_PERIOD/2) clk = ~clk;
 
     // ---------------- DUT ----------------
-    // Usa o timeout padrao do sched_disp (16384 ciclos)
+    // Usa o timeout padrão do sched_disp (16384 ciclos)
     sched_disp dut (
         .clk(clk), .rst_n(rst_n),
         .start(start), .num_tasks(num_tasks),
@@ -63,7 +63,7 @@ module tb_sched_disp;
         .fetch_start(fetch_start), .fetch_abort(fetch_abort)
     );
 
-    // ---------------- Modelos (somente simulacao) ----------------
+    // ---------------- Modelos (somente simulação) ----------------
     mock_fetch fetch0 (
         .clk(clk), .rst_n(rst_n), .restart(fetch_start), .abort(fetch_abort),
         .instr_ready(instr_ready), .instr_valid(instr_valid), .instr_data(instr_data),
@@ -103,12 +103,12 @@ module tb_sched_disp;
     always @(posedge clk) begin
         if (rst_n) begin
             if (u_start != 3'b000) begin
-                // Regra 1: no maximo uma unidade recebe start por vez
+                // Regra 1: no máximo uma unidade recebe start por vez
                 if (u_start != 3'b001 && u_start != 3'b010 && u_start != 3'b100) begin
                     errors = errors + 1;
                     $display("[%0t] FALHA: u_start em mais de uma unidade (%b)", $time, u_start);
                 end
-                // Regra 2: so despacha para unidade pronta
+                // Regra 2: só despacha para unidade pronta
                 if ((u_start & ~u_ready) != 3'b000) begin
                     errors = errors + 1;
                     $display("[%0t] FALHA: u_start para unidade ocupada", $time);
@@ -125,7 +125,7 @@ module tb_sched_disp;
                 end
                 n_dispatch = n_dispatch + 1;
             end
-            // Regra 4: done e error nunca juntos
+            // Regra 4: done e error nunca ficam ativos juntos
             if (done && error) begin
                 errors = errors + 1;
                 $display("[%0t] FALHA: done e error ao mesmo tempo", $time);
@@ -232,7 +232,7 @@ module tb_sched_disp;
         end
     endtask
 
-    // Programa ilustrativo da CNN MNIST (11 instrucoes)
+    // Programa ilustrativo da CNN MNIST (11 instruções)
     task load_mnist_program;
         begin
             fetch0.prog[0]  = mk(LOAD,    2'd0, LD_PESOS,   8'd1);  // pesos conv1
@@ -243,13 +243,13 @@ module tb_sched_disp;
             fetch0.prog[5]  = mk(COMPUTE, 2'd0, OP_CONV,    8'd2);  // conv camada 2
             fetch0.prog[6]  = mk(COMPUTE, 2'd0, OP_POOL,    8'd2);  // pool+ReLU camada 2
             fetch0.prog[7]  = mk(LOAD,    2'd0, LD_PESOS,   8'd3);  // pesos fc
-            fetch0.prog[8]  = mk(COMPUTE, 2'd0, OP_FC,      8'd3);  // fully connected
+            fetch0.prog[8]  = mk(COMPUTE, 2'd0, OP_FC,      8'd3);  // camada densa
             fetch0.prog[9]  = mk(COMPUTE, 2'd0, OP_ARGMAX,  8'd3);  // escolhe a classe
             fetch0.prog[10] = mk(STORE,   2'd0, ST_RESULT,  8'd0);  // devolve resultado
         end
     endtask
 
-    // ---------------- Sequencia de testes ----------------
+    // ---------------- Sequência de testes ----------------
     integer i;
     initial begin
         for (i = 0; i < 256; i = i + 1) fetch0.prog[i] = 16'h0000;
@@ -261,7 +261,7 @@ module tb_sched_disp;
         check(instr_ready == 0, "instr_ready deveria ser 0 em IDLE");
         check(err_code == E_NONE, "err_code apos reset");
 
-        // T2 - Uma instrucao (COMPUTE)
+        // T2 - Uma instrução (COMPUTE)
         $display("\n== T2: uma instrucao COMPUTE ==");
         fetch0.prog[0] = mk(COMPUTE, 2'd0, OP_CONV, 8'h2A);
         run_ok(1, "T2");
@@ -273,14 +273,14 @@ module tb_sched_disp;
         fetch0.prog[2] = mk(STORE,   2'd0, ST_RESULT, 8'h03);
         run_ok(3, "T3");
 
-        // T4 - Programa MNIST completo, latencias diferentes por unidade
+        // T4 - Programa ilustrativo do MNIST com unidades simuladas, latências diferentes por unidade
         $display("\n== T4: programa MNIST (11 instrucoes) ==");
         load_mnist_program();
         lat_load = 8'd10; lat_comp = 8'd25; lat_store = 8'd5;
         run_ok(11, "T4 MNIST");
         lat_load = 8'd3; lat_comp = 8'd3; lat_store = 8'd3;
 
-        // T5 - Fetch lento (pausas entre instrucoes)
+        // T5 - Busca lenta (pausas entre instruções)
         $display("\n== T5: fetch com pausas ==");
         load_mnist_program();
         fetch_gap = 8'd4;
@@ -304,7 +304,7 @@ module tb_sched_disp;
         check(n_dispatch == 1 && log_unit[0] == COMPUTE, "T6 deveria despachar para COMPUTE");
         $display("[%0t] T6: esperou o COMPUTE e despachou", $time);
 
-        // T7 - start durante a execucao e ignorado
+        // T7 - start durante a execução é ignorado
         $display("\n== T7: start com busy=1 e ignorado ==");
         load_mnist_program();
         lat_comp = 8'd10;
@@ -319,7 +319,7 @@ module tb_sched_disp;
         lat_comp = 8'd3;
         $display("[%0t] T7: %0d despachos (esperado 11)", $time, n_dispatch);
 
-        // T8 - Instrucoes invalidas
+        // T8 - Instruções inválidas
         $display("\n== T8: instrucoes invalidas ==");
         run_err(0, E_ZERO_TASKS, 0, "T8a num_tasks=0");
         fetch0.prog[0] = mk(2'd3, 2'd0, 4'd1, 8'h00);
@@ -391,7 +391,7 @@ module tb_sched_disp;
         run_err(1, E_TIMEOUT_READY, 0, "T14 timeout ready");
         ready_block = 3'b000;
 
-        // T15 - Fetch nunca entrega
+        // T15 - Busca sem entrega de instruções
         $display("\n== T15: timeout esperando instrucao ==");
         fetch_stall = 1'b1;
         run_err(3, E_TIMEOUT_INSTR, 0, "T15 timeout instrucao");
@@ -410,13 +410,13 @@ module tb_sched_disp;
         lat_comp = 8'd3;
         run_ok(11, "T16 apos reset");
 
-        // T18 - ready cai entre o CHECK e o despacho: nao pode despachar
+        // T18 - ready cai entre o CHECK e o despacho: não pode despachar
         $display("\n== T18: ready cai antes do despacho ==");
         fetch0.prog[0] = mk(COMPUTE, 2'd0, OP_CONV, 8'h18);
         clear_counters();
         pulse_start(1);
-        while (dut.state != 3'd2) @(negedge clk);  // espera o CHECK
-        @(negedge clk);                           // primeiro ciclo em ISSUE
+        while (dut.state != 3'd2) @(negedge clk);  // aguarda S_CHECK
+        @(negedge clk);                           // primeiro ciclo em S_ISSUE
         ready_block = 3'b010;
         repeat (10) begin
             @(negedge clk);
@@ -430,7 +430,7 @@ module tb_sched_disp;
         @(negedge clk);
         $display("[%0t] T18: ready caiu, nao despachou; despachou depois (%0d)", $time, n_dispatch);
 
-        // T19 - Operacao longa (maior que o timeout antigo de 1000 ciclos)
+        // T19 - Operação longa (maior que o timeout antigo de 1000 ciclos)
         $display("\n== T19: operacao longa (5000 ciclos) ==");
         fetch0.prog[0] = mk(LOAD, 2'd0, LD_ENTRADA, 8'h00);
         lat_load = 16'd5000;
@@ -454,7 +454,7 @@ module tb_sched_disp;
         @(negedge clk);
         $display("[%0t] T20: %0d despachos com ready alternado", $time, n_dispatch);
 
-        // T21 e T22 - Limite da memoria do fetch.
+        // T21 e T22 - Limite da memória da busca.
         $display("\n== T21: programa com 256 instrucoes ==");
         for (i = 0; i < 256; i = i + 1)
             fetch0.prog[i] = mk(LOAD, 2'd0, LD_ENTRADA, i[7:0]);

@@ -1,4 +1,6 @@
 `timescale 1ns / 1ps
+// Acumula produtos com sinal. rst e clear têm prioridade sobre uma nova entrada.
+// out_valid indica uma soma atualizada. O controle externo identifica o último termo.
 module processing_element #(
     parameter integer DATA_WIDTH = 8,
     parameter integer WEIGHT_WIDTH = 8,
@@ -15,7 +17,7 @@ module processing_element #(
     localparam integer PROD_WIDTH = DATA_WIDTH + WEIGHT_WIDTH;
     wire signed [PROD_WIDTH-1:0] product;
     wire signed [ACC_WIDTH-1:0] product_ext;
-    // Keep the multiply and accumulation together for DSP48 inference.
+    // Mantém o produto e a soma no mesmo caminho de cálculo para inferir um DSP48.
     (* use_dsp = "yes" *) wire signed [ACC_WIDTH-1:0] mac_sum;
     assign in_ready = !rst && !clear;
     assign product = data_in * weight_in;

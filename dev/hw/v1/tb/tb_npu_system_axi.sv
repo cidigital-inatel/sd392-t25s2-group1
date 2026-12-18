@@ -1,6 +1,6 @@
 `timescale 1ns / 1ps
 
-module tb_npu_system_axi;
+module tb_npu_system_axi #(parameter integer GEMM = 0);
     localparam logic [15:0] REG_ID = 16'h0000;
     localparam logic [15:0] REG_VERSION = 16'h0004;
     localparam logic [15:0] REG_COUNT = 16'h0008;
@@ -35,7 +35,7 @@ module tb_npu_system_axi;
     logic [36:0] held_output;
     int expected [16];
 
-    npu_system_axi dut (
+    npu_system_axi #(.ENABLE_GEMM(GEMM)) dut (
         .aclk(clk), .aresetn(resetn),
         .s_axi_awaddr(awaddr), .s_axi_awvalid(awvalid), .s_axi_awready(awready),
         .s_axi_wdata(wdata), .s_axi_wstrb(wstrb), .s_axi_wvalid(wvalid), .s_axi_wready(wready),
@@ -158,7 +158,7 @@ module tb_npu_system_axi;
             cycle++;
         end
 
-        // The final DMA beat remains stalled while the PS polls the scheduler.
+        // Bloqueia a última palavra do DMA enquanto o PS consulta o estado do escalonador.
         output_ready = 0;
         while (output_valid !== 1'b1) @(negedge clk);
         check_result_word(16, tile_status);
@@ -198,6 +198,48 @@ module tb_npu_system_axi;
         receive_matrix(bad_keep_at < 0 ? 0 : 1);
     endtask
 
+    task automatic panel_tests;
+        integer fd, beats, words, i, packets;
+        logic [63:0] data;
+        logic [31:0] expected_word;
+        fd = $fopen("gemm.txt", "r");
+        if (!fd) $fatal(1, "Missing GEMM16 vectors");
+        packets = 0;
+        axi_write(PROGRAM_WORD_0, 32'h4101);
+        while ($fscanf(fd, "%d %d", beats, words) == 2 && beats > 0) begin
+            axi_write(REG_CMD, CMD_START_CLEAR);
+            for (i=0; i<beats; i++) begin
+                if ($fscanf(fd, "%h", data)!=1) $fatal(1, "Truncated input");
+                if (i%7==1) @(negedge clk);
+                send_beat(data, 8'hff, i==beats-1);
+            end
+            for (i=0; i<words; i++) begin
+                if ($fscanf(fd, "%h", expected_word)!=1) $fatal(1, "Truncated expected results");
+                output_ready = ($urandom%4 != 0);
+                @(posedge clk);
+                while (!output_valid || !output_ready) begin
+                    @(negedge clk);
+                    output_ready = ($urandom%4 != 0);
+                    @(posedge clk);
+                end
+                if (output_data !== expected_word || output_keep !== 15 || output_last !== (i==words-1))
+                    $fatal(1, "GEMM16 packet %0d word %0d got %h expected %h TLAST=%b",
+                           packets, i, output_data, expected_word, output_last);
+                @(negedge clk);
+            end
+            output_ready = 0;
+            expect_terminal(words==1 ? 8'h0c : 8'h00);
+            packets++;
+            $display("GEMM16 packet %0d verified: %0d beats in, %0d words out", packets, beats, words);
+        end
+        $fclose(fd);
+        if (packets != 10) $fatal(1, "Incomplete test");
+        axi_write(PROGRAM_WORD_0, 32'h4100);
+        axi_write(REG_CMD, CMD_START_CLEAR);
+        matrix_packet(13, 7);
+        $display("PASS GEMM16 system");
+    endtask
+
     task automatic reset_dut;
         resetn = 0;
         repeat (3) @(negedge clk);
@@ -212,11 +254,11 @@ module tb_npu_system_axi;
         axi_read(REG_ID, value);
         if (value !== 32'h4e505531) $fatal(1, "Unexpected AXI ID: %h", value);
         axi_read(REG_VERSION, value);
-        if (value !== 32'h00010000) $fatal(1, "Unexpected AXI version: %h", value);
+        if (value !== (32'h00010000 + GEMM)) $fatal(1, "Unexpected AXI version: %h", value);
         if (input_ready !== 1'b0 || output_valid !== 1'b0)
             $fatal(1, "Streaming interface active before START");
 
-        // Reject unsupported instructions and counts before allowing DMA traffic.
+        // Rejeita instruções e contagens inválidas antes de liberar o fluxo do DMA.
         axi_write(REG_COUNT, 1);
         axi_write(REG_CMD, CMD_START_CLEAR);
         expect_terminal(8'h82);
@@ -236,7 +278,7 @@ module tb_npu_system_axi;
         axi_write(REG_CMD, CMD_START_CLEAR);
         expect_terminal(8'h0a);
 
-        // Reuse the program across runs and verify its numeric output at both limits.
+        // Reutiliza o programa e verifica o resultado nos dois limites de K.
         axi_write(REG_COUNT, 1);
         axi_write(REG_CMD, CMD_START_CLEAR);
         matrix_packet(1, 0);
@@ -245,13 +287,13 @@ module tb_npu_system_axi;
         axi_write(REG_CMD, CMD_START_CLEAR);
         matrix_packet(4096, 9);
 
-        // A malformed frame must be drained and reported while keeping its status word.
+        // Um pacote inválido deve ser drenado e sinalizado, preservando a palavra de estado.
         axi_write(REG_CMD, CMD_START_CLEAR);
         matrix_packet(4, 7, 2);
         axi_write(REG_CMD, CMD_START_CLEAR);
         matrix_packet(3, 113);
 
-        // Reset a partial frame and confirm a new program can run.
+        // Reinicia o sistema no meio do pacote e confirma a execução de um novo programa.
         axi_write(REG_CMD, CMD_START_CLEAR);
         send_beat(64'h7f_80_01_ff_01_ff_7f_80, 8'hff, 0);
         reset_dut();
@@ -262,8 +304,8 @@ module tb_npu_system_axi;
         axi_write(REG_CMD, CMD_START_CLEAR);
         matrix_packet(7, 24);
 
-        // A stalled DMA reply can time out. An offered beat must stay valid
-        // until DMA accepts it or the PS resets the NPU.
+        // Simula o vencimento do prazo do DMA. Uma palavra já oferecida permanece válida
+        // até o aceite do DMA ou a reinicialização da NPU pelo PS.
         axi_write(REG_CMD, CMD_START_CLEAR);
         send_beat(64'h01_01_01_01_01_01_01_01, 8'hff, 1);
         wait (output_valid);
@@ -280,12 +322,13 @@ module tb_npu_system_axi;
         axi_write(REG_CMD, CMD_START_CLEAR);
         matrix_packet(1, 1);
 
+        if (GEMM) panel_tests();
         $display("PASS NPU system: AXI-Lite program, INT8 results, TLAST backpressure, rejected instructions, malformed frame and reset");
         $finish;
     end
 
     initial begin
-        #1000000;
+        #10000000;
         $fatal(1, "Integrated NPU testbench timeout");
     end
 endmodule

@@ -11,7 +11,7 @@ Este guia descreve o mapa de registradores e a ligação do controlador com o fe
 - [Implementação RTL do controlador](../rtl/npu_ctrl.v)
 - [Testbench do controlador](../tb/tb_npu_ctrl.v)
 - [Relatório da primeira simulação](Documentacao_NPU_Control_AXI4_Lite_v1.docx), com o mapa de registradores daquela revisão
-- [Processing element da v1](processing-element.md), ainda não conectado ao controlador
+- [Processing element da v1](processing-element.md), usado no tile original e no [GEMM16](gemm16.md)
 
 ## 3. Interface AXI4-Lite
 
@@ -37,7 +37,9 @@ O reset é ativo em nível baixo por meio de `s_axi_aresetn`.
 
 ## 4. Mapa de registradores
 
-Os endereços abaixo são offsets em bytes.
+Na ZCU102, some os deslocamentos em bytes à base `0xA0020000`. O módulo
+integrado usa 16 bits de endereço AXI4-Lite e habilita a janela de instruções.
+O identificador `0x4E505531` é comum às duas variantes.
 
 | Endereço | Registrador | Acesso implementado | Descrição |
 |---|---|---|---|
@@ -53,10 +55,15 @@ Os endereços abaixo são offsets em bytes.
 
 Com `PROGRAM_ADDR_WIDTH=8`, o registrador aceita valores de 0 a 256 e a saída `program_length` tem 9 bits. A cada escrita, o controlador combina os bytes habilitados por `WSTRB` com o valor atual e valida o resultado completo. Uma escrita acima de 256 preserva a contagem anterior e grava `0x81` em `ERROR`. O valor zero desabilita o início de uma execução.
 
-O fetch e o scheduler capturam a contagem no início do programa. Alterações durante uma execução configuram o próximo início.
+O módulo de busca e o escalonador capturam a contagem no início do programa.
+O registrador armazena até 256 instruções. Na integração atual,
+`TILE_ONLY=1` limita cada execução a uma instrução. O escalonador rejeita
+contagens maiores que 1 com `0x0A`, mesmo que caibam no registrador.
 
 No projeto integrado, escreva `0x4100` na posição zero e selecione
-`INSTR_COUNT=1` para executar um pacote do tile. A janela de programa
+`INSTR_COUNT=1` para executar um pacote do tile. O XSA com `ENABLE_GEMM=1` identifica-se
+por `VERSION=0x00010001` e também aceita `0x4101` nessa posição. O
+[contrato GEMM16](gemm16.md) especifica os painéis e a resposta. A janela de programa
 aceita escrita alinhada de 32 bits com `WSTRB[1:0]=2'b11` enquanto a NPU
 estiver livre. O reset invalida a posição zero até que o software a escreva
 novamente.
@@ -89,9 +96,15 @@ Os bits [7:0] armazenam o código de erro.
 | Código | Origem |
 | --- | --- |
 | `0x00` | Nenhum erro registrado. |
-| `0x01` a `0x0A` | Códigos do scheduler recebidos por `npu_error`. |
+| `0x01` | O escalonador recebeu uma contagem nula. |
+| `0x02`, `0x03`, `0x04` | Unidade, bits reservados ou código de operação inválidos, respectivamente. |
+| `0x05` | A unidade ultrapassou o prazo de conclusão. |
+| `0x06` | Conclusão inesperada fora da espera pela unidade. |
+| `0x07`, `0x08` | A unidade não ficou pronta ou a busca não entregou uma instrução. |
+| `0x09` | Outra unidade sinalizou a conclusão. |
+| `0x0A` | Quantidade de instruções incompatível com a configuração do escalonador. |
 | `0x0B` | Instrução válida no formato geral e indisponível no projeto do tile. |
-| `0x0C` | O tile completou a transferência com erro. O primeiro word da resposta DMA contém o status detalhado. |
+| `0x0C` | O motor sinalizou falha na primeira palavra da resposta DMA. O driver trata a falha do GEMM16 como erro de E/S. |
 | `0x80` | `START` ou escrita do programa enquanto a NPU está ocupada. |
 | `0x81` | Escrita de contagem acima da capacidade ou `START` com contagem zero. |
 | `0x82` | Escrita da instrução desalinhada ou com strobe incompleto, ou início sem escrita da posição zero após reset. |
@@ -111,7 +124,7 @@ Os três módulos operam no mesmo clock e usam a mesma largura de endereço da m
 | `npu_ctrl.program_length` | `sched_disp.num_tasks` e `fetch_decoder_top.program_length` |
 | `npu_ctrl.start` | `sched_disp.start` |
 | `sched_disp.fetch_start` e `sched_disp.fetch_abort` | `fetch_decoder_top.start` e `fetch_decoder_top.abort` |
-| `sched_disp.busy` e `sched_disp.done` | `npu_ctrl.npu_busy` e `npu_ctrl.npu_done` |
+| `sched_disp.busy || needs_reset` e `sched_disp.done` | `npu_ctrl.npu_busy` e `npu_ctrl.npu_done` |
 | `sched_disp.fetch_abort` e `sched_disp.err_code` estendido com zeros | `npu_ctrl.npu_error_valid` e `npu_ctrl.npu_error` |
 
 Antes de iniciar um programa, aguarde `BUSY=0`, confirme os eventos
@@ -120,6 +133,12 @@ anteriores com `CMD=0x06` e carregue a instrução em `0x400`. Grave
 MM2S e escreva `CMD=0x01`. Acompanhe `DONE` ou `ERROR` e os dois canais
 DMA. Um timeout durante a transferência exige recuperar o DMA e acionar
 o GPIO de reset da NPU antes de iniciar outro pacote.
+
+A conclusão da unidade depende do aceite do último `TLAST` pelo DMA. No
+tile, o limite padrão de espera é de 16.384 ciclos. O GEMM16 dispõe de
+4.194.304 ciclos para terminar a operação. Se houver cancelamento durante
+o cálculo, `needs_reset` mantém `BUSY` ativo até o reset da NPU. A simples
+limpeza de `ERROR` não recupera um pacote parcial.
 
 ## 7. Simulação
 

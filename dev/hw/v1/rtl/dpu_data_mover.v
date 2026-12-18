@@ -1,6 +1,8 @@
 
 `timescale 1ns / 1ps
 
+// Buffer de uma palavra entre o DMA e o motor de cálculo.
+// O PS programa os endereços e os tamanhos das transferências.
 module dpu_data_mover #(
     parameter integer DATA_WIDTH = 32,
     parameter integer KEEP_WIDTH = DATA_WIDTH / 8
@@ -8,14 +10,14 @@ module dpu_data_mover #(
     input wire aclk,
     input wire aresetn,
 
-    // AXI4-Stream Slave
+    // Entrada AXI4-Stream
     input wire [DATA_WIDTH-1:0] s_axis_tdata,
     input wire [KEEP_WIDTH-1:0] s_axis_tkeep,
     input wire s_axis_tvalid,
     output wire s_axis_tready,
     input wire s_axis_tlast,
 
-    // AXI4-Stream Master
+    // Saída AXI4-Stream
     output reg [DATA_WIDTH-1:0] m_axis_tdata,
     output reg [KEEP_WIDTH-1:0] m_axis_tkeep,
     output reg m_axis_tvalid,
@@ -23,8 +25,8 @@ module dpu_data_mover #(
     output reg m_axis_tlast
 );
 
-    // Aceita dados quando o buffer esta vazio
-    // ou quando a transferencia atual sera consumida.
+    // Pode receber e entregar uma palavra na mesma borda. Se o destino parar,
+    // preserva TDATA, TKEEP e TLAST da palavra pendente até o aceite.
     assign s_axis_tready = !m_axis_tvalid || m_axis_tready;
 
     always @(posedge aclk) begin

@@ -2,7 +2,7 @@
 
 ## 1. Objetivo
 
-Este documento complementa o notebook `Documentacao_Treinamento_YOLO_PCB.ipynb`, que descreve a preparação do dataset e o treinamento do YOLO11n para detectar componentes eletrônicos em placas de circuito impresso (PCB).
+Este documento complementa o [notebook de treinamento](Documentacao_Treinamento_YOLO_PCB.ipynb), que descreve a preparação do dataset e o treinamento do YOLO11n para detectar componentes eletrônicos em placas de circuito impresso (PCB).
 
 O objetivo desta etapa é registrar a exportação do modelo treinado em PyTorch (`.pt`) para o formato ONNX (`.onnx`), descrever as características do arquivo exportado e documentar a validação inicial com ONNX Runtime.
 
@@ -48,7 +48,7 @@ Parâmetros registrados na etapa de exportação:
 
 ## 4. Procedimento de exportação
 
-A exportação foi realizada utilizando a API da Ultralytics:
+O exemplo abaixo reproduz os parâmetros registrados no Colab. Para o ensaio atual, use o [ONNX já exportado](../model/README.md) para preservar o hash de referência.
 
 ```python
 from ultralytics import YOLO
@@ -188,19 +188,55 @@ Detecções finais
 (classe, confiança e bounding box)
 ```
 
-O pré-processamento deve reproduzir as convenções esperadas pelo modelo, incluindo ordem dos canais, escala dos pixels, redimensionamento e preenchimento (*letterbox*, quando aplicável).
+A implementação em [pcb_yolo.py](../../../sw/v1/yolo/pcb_yolo.py) usa RGB,
+redimensionamento bilinear, preenchimento de valor 114 e divisão por 255.
+A saída bruta contém centros, larguras e alturas das caixas, seguidos de
+cinco pontuações de classe. O pós-processamento aplica confiança mínima
+de 0,25 e NMS por classe com IoU de 0,70 por padrão.
 
-A saída ONNX não deve ser interpretada diretamente como uma lista final de objetos sem a etapa de decodificação e pós-processamento.
+## 8. Implantação na ZCU102
 
-No primeiro teste de integração, recomenda-se manter o pré-processamento e o pós-processamento na CPU, isolando a avaliação do modelo ONNX. A integração desses estágios à plataforma embarcada deve ser documentada separadamente
+### Qual exportação usar
 
-## 9. Conclusão
+O projeto usa o ONNX FP32 gerado na seção 4. A escolha depende do acelerador
+programado na PL. A [documentação da Ultralytics](https://docs.ultralytics.com/integrations/xilinx#deploying-on-other-amd-xilinx-targets)
+destina `format="xilinx"` à NPU dos dispositivos Versal AI Edge Gen 2.
 
-O checkpoint YOLO11n treinado para cinco classes de componentes eletrônicos foi exportado para ONNX FP32, com opset 17, batch 1 e entrada fixa de 640 × 640 pixels.
+| Alvo | Fluxo de execução |
+| --- | --- |
+| NPU própria da V1 na ZCU102 | ONNX FP32 → plano NPZ → executor Python → pacotes INT8 via `/dev/npu_tile` |
+| IP AMD DPUCZDX8G na ZCU102 | Quantização e compilação para a arquitetura definida em `arch.json` → `.xmodel` → VART, conforme o [guia da AMD](https://docs.amd.com/r/en-US/ug1414-vitis-ai/Compiling-for-DPU) |
 
-A inspeção identificou a entrada `images` com formato `[1, 3, 640, 640]` e a saída `output0` com formato `[1, 9, 8400]`. O grafo contém 320 nós e não incorpora NMS.
+O XSA da V1 contém a lógica GEMM16. A aplicação usa o protocolo desse motor,
+sem precisar de uma nova exportação pela Ultralytics ou de um arquivo
+`.xmodel`. O NPZ armazena o grafo e as constantes. O executor quantiza os
+pesos densos por filtro e as entradas por janela. Os acumuladores INT32 voltam
+ao ARM, que recupera os valores FP32 entre operadores.
 
-A execução inicial no ONNX Runtime, utilizando CPUExecutionProvider, apresentou 18 detecções correspondentes às obtidas no PyTorch para a imagem avaliada, com IoU médio de 0,9777. A validação em todo o conjunto de teste e a integração com FPGA permanecem como etapas futuras.
+### Formas e resultados
 
----
+O [adaptador de dimensões](../../../sw/v1/yolo/pcb_shape.py) ajusta em memória
+a atenção, a distribuição das distâncias das caixas (DFL) e as grades de
+detecção deste ONNX. O arquivo exportado continua com 640 × 640.
 
+| Entrada da rede | Saída bruta | Pacotes GEMM16 | Caixas no quadro VGA de referência |
+| --- | --- | ---: | ---: |
+| `[1,3,640,640]` | `[1,9,8400]` | 579 | 4 |
+| `[1,3,480,640]` | `[1,9,6300]` | 449 | 5 |
+| `[1,3,256,320]` | `[1,9,1680]` | 155 | 3 |
+
+A seção 6 registra o teste original de exportação com 18 caixas. A tabela
+acima usa um [quadro RGB565 convertido para PNG](../../../sw/v1/yolo/fixtures/pcb-vga.png)
+para comparar FP32 e INT8 após simular a captura. As duas execuções
+produziram as mesmas contagens em cada tamanho. As diferenças de entrada
+impedem usar a contagem do ensaio original como critério para a câmera.
+
+## 9. Estado da validação
+
+O grafo foi verificado com `onnx.checker.check_model`. Na simulação, o motor
+GEMM16 produziu resultados idênticos à referência inteira em todos os pacotes
+das três resoluções. Essa verificação cobre a aritmética dos produtos
+quantizados. Ainda é preciso avaliar a qualidade no conjunto rotulado,
+a captura real e o desempenho da inferência na ZCU102.
+Consulte o [guia de reprodução](../../../sw/v1/yolo/README.md) e o
+[roteiro da bancada](../../../../doc/zcu102-yolo-camera.md).
