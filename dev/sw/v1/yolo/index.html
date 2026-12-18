@@ -1,0 +1,214 @@
+<!doctype html>
+<html lang="pt-BR">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Inspeção de PCB · ZCU102</title>
+<style>
+:root{color-scheme:dark;--bg:#0c1115;--panel:#141c21;--line:#2a373f;--muted:#a6b7bf;--accent:#70ebc3;font:15px system-ui,sans-serif;background:var(--bg);color:#f2f7f7}
+*{box-sizing:border-box}
+body{margin:auto;padding:26px;max-width:1420px}
+header,.between,.actions,.counts,form{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+header{padding-bottom:20px;border-bottom:1px solid var(--line)}
+h1,h2,p{margin:0}
+h1{font-size:25px;letter-spacing:-.7px}
+h2{font-size:15px;font-weight:600}
+small,.muted,label{color:var(--muted);font-size:13px}
+.tag,#backend{font:600 12px monospace;text-transform:uppercase;letter-spacing:1.2px;color:var(--accent)}
+#backend{border:1px solid #346553;padding:7px 11px;border-radius:4px;background:#102e27}
+#backend.sim{background:#352818;color:#ffca80;border-color:#71532e}
+form{margin:18px 0;justify-content:flex-start;align-items:end}
+label{display:grid;gap:5px}
+input,button,.btn{font:inherit;color:inherit;background:#18232a;border:1px solid #384952;border-radius:6px;padding:9px 14px;min-height:40px}
+input[type=number]{width:92px;font-size:15px}
+input[type=file]{max-width:260px;padding:6px;font-size:13px}
+input::file-selector-button{border:0;color:white;background:#37454d;padding:6px 9px;border-radius:4px;cursor:pointer}
+button,.btn{cursor:pointer;font-weight:600;text-decoration:none}
+button:hover,.btn:hover{border-color:var(--accent)}
+button:disabled{opacity:.55;cursor:wait}
+#camera{background:var(--accent);color:#0b201c}
+.grid{display:grid;grid-template-columns:minmax(0,1fr) 350px;gap:18px}
+article,aside{border:1px solid var(--line);border-radius:10px;overflow:hidden;background:var(--panel)}
+.between,.counts{padding:15px 18px}
+.stage{height:clamp(360px,55vh,730px);background-color:#090e11;background-image:radial-gradient(#253138 .8px,transparent 1px);background-size:18px 18px;display:grid;place-items:center;position:relative}
+canvas{display:block;max-width:100%;max-height:100%;position:absolute;object-fit:contain}
+#empty{color:var(--muted);text-align:center;max-width:280px}
+#empty svg{display:block;margin:0 auto 15px;color:var(--accent)}
+#list{height:clamp(230px,55vh,730px);overflow:auto}
+table{font-variant-numeric:tabular-nums;border-spacing:0;width:100%;text-align:left;font-size:14px}
+th,td{padding:10px 16px;border-bottom:1px solid var(--line)}
+th{font-size:12px;color:var(--muted);font-weight:500;position:sticky;top:0;background:#11191d}
+td:last-child,th:last-child{text-align:right}
+td:first-child:before{content:"";display:inline-block;width:9px;height:9px;background:var(--class);margin-right:9px;border-radius:2px}
+tbody tr:hover{background:#223139}
+.counts{border-top:1px solid var(--line);align-items:flex-start}
+.counts div{display:grid;gap:5px}
+strong{font-size:20px;font-weight:500;font-variant-numeric:tabular-nums}
+#count{color:var(--accent);font-family:monospace}
+#error{color:#ffaf9d}
+#error:not(:empty){padding:12px 0 18px}
+footer{padding:15px 0;line-height:1.6}
+#export{color:var(--accent);font-size:13px}
+@media(max-width:920px){.grid{grid-template-columns:1fr}body{padding:14px}#list{height:auto;max-height:400px}.stage{height:clamp(260px,70vw,550px)}.counts div{min-width:105px}strong{font-size:17px}}
+</style>
+<main>
+<header>
+  <div><span class="tag">ZCU102  /  YOLO11n</span><h1>Inspeção de componentes PCB</h1></div>
+  <span id="backend">Conectando…</span>
+</header>
+<form id="form">
+  <label>Imagem da PCB<input type="file" id="file" accept="image/jpeg,image/png"></label>
+  <label>Confiança<input type="number" id="conf" min="0" max="1" step=".01" value="0.25" required></label>
+  <label>IoU do NMS<input type="number" id="iou" min="0" max="1" step=".01" value="0.70" required></label>
+  <button id="submit">Detectar</button>
+  <button id="single" type="button" hidden>Capturar quadro</button>
+  <button id="camera" type="button" hidden>Iniciar câmera</button>
+</form>
+<div id="error" role="alert"></div>
+<div class="grid">
+  <article>
+    <div class="between"><h2 id="source">Área de inspeção</h2><span class="muted" id="state" role="status">Aguardando imagem</span></div>
+    <div class="stage">
+      <div id="empty">
+        <svg width="58" height="58" viewBox="0 0 58 58" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+          <path d="M4 18V4h14m22 0h14v14M4 40v14h14m22 0h14V40M23 12v6m12-6v6M23 40v6m12-6v6M12 23h6m-6 12h6m22-12h6m-6 12h6"/>
+          <rect x="18" y="18" width="22" height="22" rx="3"/><circle cx="25" cy="25" r="2"/>
+        </svg>
+        <span id="hint">Selecione uma imagem e clique em Detectar.</span>
+      </div>
+      <canvas id="view" width="0" height="0" aria-label="Imagem com caixas das detecções"></canvas>
+    </div>
+    <div class="counts">
+      <div><small>Captura</small><strong id="capture">—</strong></div>
+      <div><small>Inferência</small><strong id="inference">—</strong></div>
+      <div><small id="work">GEMM</small><strong id="gemm">—</strong></div>
+      <div><small>Pré + pós</small><strong id="other">—</strong></div>
+      <div><small>Ciclo web</small><strong id="total">—</strong></div>
+    </div>
+  </article>
+  <aside>
+    <div class="between"><h2>Componentes</h2><strong id="count">—</strong></div>
+    <div id="list">
+      <table>
+        <thead><tr><th>Classe</th><th>Confiança</th></tr></thead>
+        <tbody id="rows"></tbody>
+      </table>
+    </div>
+    <div class="between"><small id="fps">Sem medições</small><a id="export" hidden download="inspecao.json">Salvar JSON</a></div>
+  </aside>
+</div>
+<footer class="muted"><p id="metrics"></p><p id="status"></p></footer>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const colors = ["#72f4c5","#ffd56b","#fe9678","#cbacff","#73cdff"];
+const ms = value => value === undefined ? "—" : value.toFixed(1) + " ms";
+const canvas = $("view"), ctx = canvas.getContext("2d");
+let active = false, running = false, cameraSource = "";
+async function request(path, options) {
+  const response = await fetch(path, options);
+  const result = await response.json();
+  if (!response.ok) throw new Error(result.error || "Erro HTTP " + response.status);
+  return result;
+}
+function show(result, bitmap, elapsed, source) {
+  const scale = Math.min(1, 1280/result.width);
+  canvas.width = Math.round(result.width*scale);
+  canvas.height = Math.round(result.height*scale);
+  ctx.drawImage(bitmap,0,0,canvas.width,canvas.height);
+  bitmap.close();
+  $("empty").hidden = true;
+  $("source").textContent = source + " · " + result.width + " × " + result.height;
+  $("rows").replaceChildren();
+  ctx.font = "bold 13px system-ui";
+  ctx.lineWidth = 2;
+  for (const d of result.detections) {
+    const [x1,y1,x2,y2] = d.xyxy.map(x => x*scale);
+    const color = colors[d.class_id], score = (100*d.score).toFixed(1) + "%";
+    const name = d.class_name.replaceAll("_"," ");
+    const label = name+" "+score, width = ctx.measureText(label).width+10;
+    const x = Math.max(0,Math.min(x1,canvas.width-width)), y = Math.max(0,y1-19);
+    ctx.strokeStyle = ctx.fillStyle = color;
+    ctx.strokeRect(x1,y1,x2-x1,y2-y1);
+    ctx.fillRect(x,y,width,19);
+    ctx.fillStyle = "#0c171a";
+    ctx.fillText(label,x+5,y+14);
+    const row = $("rows").insertRow();
+    row.style.setProperty("--class",color);
+    row.title = d.xyxy.map(Math.round).join(", ");
+    row.insertCell().textContent = name;
+    row.insertCell().textContent = score;
+  }
+  const c = result.compute, t = result.ms;
+  $("capture").textContent = ms(t.capture);
+  $("inference").textContent = ms(t.inference);
+  $("other").textContent = ms(t.preprocess+t.postprocess);
+  $("total").textContent = ms(elapsed);
+  $("count").textContent = result.detections.length;
+  $("fps").textContent = running ? (1000/elapsed).toFixed(2)+" quadros/s" : "Quadro único";
+  $("work").textContent = result.backend === "npu" ? "GEMM + DMA" : "GEMM emulado";
+  $("gemm").textContent = ms(c?.gemm_ms);
+  $("work").parentNode.hidden = !c;
+  if (c) {
+    const detail = c.pl_macs ? "MACs enviados à PL" : "MACs emulados em software";
+    $("metrics").textContent = c.mapped_conv+"/"+c.total_conv+" convoluções · "+c.jobs+" pacotes · "+
+      (100*c.mapped_macs/c.total_macs).toFixed(2)+"% dos "+detail+" · "+
+      ((c.tx_bytes+c.rx_bytes)/1e6).toFixed(1)+" MB por quadro. GEMM está incluído na inferência.";
+  }
+  const link = $("export");
+  if (link.href) URL.revokeObjectURL(link.href);
+  link.href = URL.createObjectURL(new Blob([JSON.stringify(result,null,2)],{type:"application/json"}));
+  link.hidden = false;
+}
+async function inspect(mode) {
+  if (active || !$("form").reportValidity()) return;
+  const file = $("file").files[0], camera = mode !== "file";
+  $("error").textContent = "";
+  if (!camera && !file) { $("error").textContent = "Escolha uma imagem JPEG ou PNG."; return; }
+  running = mode === "live";
+  active = true;
+  $("file").disabled = $("submit").disabled = $("single").disabled = true;
+  $("camera").disabled = !running;
+  if (running) $("camera").textContent = "Parar câmera";
+  try {
+    do {
+      $("state").textContent = camera ? "Capturando e detectando…" : "Detectando…";
+      const start = performance.now();
+      const params = new URLSearchParams({ conf:$("conf").value, iou:$("iou").value });
+      const result = await request((camera ? "/api/camera?" : "/api/predict?")+params,
+                                   {method:"POST", body:camera ? undefined : file});
+      const jpeg = camera ? await fetch("data:image/jpeg;base64,"+result.jpeg).then(r=>r.blob()) : file;
+      delete result.jpeg;
+      const bitmap = await createImageBitmap(jpeg);
+      show(result,bitmap,performance.now()-start,camera ? cameraSource : file.name);
+    } while(running);
+    $("state").textContent = "Concluído";
+  } catch (error) {
+    $("error").textContent = error.message;
+    $("state").textContent = "Falha · sem novo resultado";
+  } finally {
+    active = running = false;
+    $("file").disabled = $("submit").disabled = $("single").disabled = $("camera").disabled = false;
+    $("camera").textContent = "Iniciar câmera";
+  }
+}
+$("form").onsubmit = e => { e.preventDefault(); inspect("file"); };
+$("single").onclick = () => inspect("single");
+$("camera").onclick = () => {
+  if (!running) return inspect("live");
+  running = false;
+  $("camera").disabled = true;
+  $("state").textContent = "Finalizando quadro…";
+};
+request("/api/status").then(s => {
+  $("backend").textContent = {npu:"NPU · GEMM16 INT8", emulate:"Emulação INT8 · CPU", cpu:"Referência FP32 · CPU"}[s.backend];
+  if (s.backend !== "npu") $("backend").className = "sim";
+  $("status").textContent = s.model + " · Entrada " + s.network_size.join(" × ") + (s.backend === "npu" ? (s.tile_device_present ? " · Dispositivo detectado" : " · Dispositivo ausente") : "");
+  if (s.camera_enabled) {
+    cameraSource = s.frame_source;
+    $("single").hidden = $("camera").hidden = false;
+    $("hint").textContent = "Capture um quadro ou selecione uma foto de PCB.";
+    $("status").textContent += " · Fonte de captura: "+cameraSource;
+  }
+}).catch(e => $("error").textContent=e.message);
+</script>
+</html>

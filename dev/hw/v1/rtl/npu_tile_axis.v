@@ -1,5 +1,7 @@
 `timescale 1ns / 1ps
 
+// Cada transferência traz quatro valores de A e quatro de B para os 16 PEs.
+// A resposta contém uma palavra de estado e as 16 somas em ordem de linhas.
 module npu_tile_axis (
     (* X_INTERFACE_INFO = "xilinx.com:signal:clock:1.0 aclk CLK" *)
     (* X_INTERFACE_PARAMETER = "ASSOCIATED_BUSIF S_AXIS:M_AXIS, ASSOCIATED_RESET aresetn" *)
@@ -42,6 +44,7 @@ module npu_tile_axis (
     wire accept = s_axis_tvalid && s_axis_tready;
     wire valid_keep = s_axis_tkeep == 8'hff;
     wire can_multiply = accept && status == OK && valid_keep && beats < MAX_K;
+    // O aceite da última soma libera os acumuladores para o pacote seguinte.
     wire response_done = m_axis_tvalid && m_axis_tready && m_axis_tlast;
 
     assign s_axis_tready = aresetn && state == RECEIVE;
@@ -71,7 +74,7 @@ module npu_tile_axis (
                     if (s_axis_tlast)
                         state <= DRAIN_PRODUCTS;
                 end
-                // Separate the last accepted input from the response.
+                // Separa o último termo aceito da emissão da palavra de estado.
                 DRAIN_PRODUCTS: state <= SEND;
                 SEND: if (response_done) begin
                     state <= RECEIVE;

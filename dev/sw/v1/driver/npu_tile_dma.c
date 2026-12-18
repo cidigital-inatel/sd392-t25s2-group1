@@ -29,13 +29,19 @@
 #define NPU_REG_INSTR_0		0x400
 
 #define NPU_ID			0x4e505531
-#define NPU_VERSION		0x00010000
+#define NPU_VERSION_TILE	0x00010000
+#define NPU_VERSION_GEMM	0x00010001
 #define NPU_CMD_START		BIT(0)
 #define NPU_CMD_CLEAR		(BIT(1) | BIT(2))
 #define NPU_STATUS_BUSY		BIT(0)
 #define NPU_STATUS_DONE		BIT(1)
 #define NPU_ERR_TILE		0x0c
 #define NPU_INSTR_TILE		0x4100
+#define NPU_INSTR_GEMM		0x4101
+#define NPU_GEMM_MAGIC		0x474d
+#define NPU_GEMM_TX_MAX		(sizeof(__le64) + 2 * NPU_GEMM_LANES * NPU_GEMM_BANK_ROWS)
+#define NPU_GEMM_RX_MAX		(sizeof(__le32) + NPU_GEMM_MAX_BLOCKS * NPU_GEMM_BLOCK_BYTES)
+#define NPU_DDR_LAST_ADDR	0x7fffffffULL
 #define NPU_TIMEOUT_MS		1000
 
 struct tile_dma {
@@ -55,6 +61,7 @@ struct npu_tile {
 	void __iomem *control;
 	struct tile_dma tx;
 	struct tile_dma rx;
+	bool has_gemm;
 	bool online;
 	bool faulted;
 };
@@ -79,12 +86,15 @@ static void free_channel(void *data)
 		dma_free_coherent(dmaengine_get_dma_device(dma->channel), dma->capacity,
 				  dma->buffer, dma->address);
 	dma_release_channel(dma->channel);
+	dma->buffer = NULL;
+	dma->channel = NULL;
 }
 
 static int init_channel(struct device *dev, struct tile_dma *dma,
 			const char *name, size_t capacity)
 {
 	struct device *controller;
+	u32 length_width;
 	int ret;
 
 	dma->channel = dma_request_chan(dev, name);
@@ -96,13 +106,35 @@ static int init_channel(struct device *dev, struct tile_dma *dma,
 		return ret;
 
 	controller = dmaengine_get_dma_device(dma->channel);
+	/* Simple mode executes one descriptor, so never allow a split transfer. */
+	if (!of_property_read_u32(controller->of_node, "xlnx,sg-length-width",
+				  &length_width) &&
+	    (length_width < 8 || length_width > 26 || capacity >= BIT(length_width)))
+		return -EINVAL;
+
 	dma->capacity = capacity;
 	dma->buffer = dma_alloc_coherent(controller, capacity, &dma->address, GFP_KERNEL);
 	if (!dma->buffer)
 		return -ENOMEM;
 
+	/* HP0 exposes only DDR_LOW in the 32-bit DMA aperture. */
+	if (dma->address > NPU_DDR_LAST_ADDR - (capacity - 1))
+		return -ERANGE;
+
 	init_completion(&dma->done);
 	return 0;
+}
+
+static int init_channels(struct device *dev, struct npu_tile *tile)
+{
+	int ret;
+
+	ret = init_channel(dev, &tile->tx, "tx", tile->has_gemm ? NPU_GEMM_TX_MAX :
+			   NPU_TILE_MAX_K * NPU_TILE_BEAT_BYTES);
+	if (!ret)
+		ret = init_channel(dev, &tile->rx, "rx", tile->has_gemm ? NPU_GEMM_RX_MAX :
+				   NPU_TILE_REPLY_BYTES);
+	return ret;
 }
 
 static void channel_done(void *data)
@@ -154,7 +186,8 @@ static bool tile_finished(struct npu_tile *tile, u32 *error)
 
 static void recover_tile(struct npu_tile *tile)
 {
-	int tx_ret, rx_ret;
+	struct device *dev = tile->misc.parent;
+	int tx_ret, rx_ret, ret;
 
 	tx_ret = dmaengine_terminate_sync(tile->tx.channel);
 	rx_ret = dmaengine_terminate_sync(tile->rx.channel);
@@ -165,22 +198,32 @@ static void recover_tile(struct npu_tile *tile)
 			tx_ret, rx_ret);
 		return;
 	}
+	/*
+	 * On AXI DMA, terminating either channel resets both. Reacquiring
+	 * them restores the IRQ enables on both sides via DMAEngine.
+	 */
+	devm_release_action(dev, free_channel, &tile->rx);
+	devm_release_action(dev, free_channel, &tile->tx);
+	ret = init_channels(dev, tile);
+	if (ret) {
+		tile->faulted = true;
+		dev_err(dev, "Cannot rearm DMA channels after reset (%d)\n", ret);
+		return;
+	}
 	udelay(1);
 	gpiod_set_value_cansleep(tile->reset, 0);
 	udelay(1);
 }
 
-static int run_tile(struct npu_tile *tile, const struct npu_tile_job *job)
+static int run_dma(struct npu_tile *tile, u32 instruction, size_t tx_bytes, size_t rx_bytes)
 {
-	size_t bytes = job->k * NPU_TILE_BEAT_BYTES;
 	unsigned long deadline;
 	bool finished;
 	u32 error;
 	int ret;
 
-	if (copy_from_user(tile->tx.buffer, u64_to_user_ptr(job->input), bytes))
-		return -EFAULT;
-	memset(tile->rx.buffer, 0xff, NPU_TILE_REPLY_BYTES);
+	/* No RX residue reporting in AXI DMA simple mode. Never expose older results. */
+	memset(tile->rx.buffer, 0xff, rx_bytes);
 	dma_wmb();
 
 	if (readl(tile->control + NPU_REG_STATUS) & NPU_STATUS_BUSY) {
@@ -189,7 +232,7 @@ static int run_tile(struct npu_tile *tile, const struct npu_tile_job *job)
 	}
 
 	writel(NPU_CMD_CLEAR, tile->control + NPU_REG_CMD);
-	writel(NPU_INSTR_TILE, tile->control + NPU_REG_INSTR_0);
+	writel(instruction, tile->control + NPU_REG_INSTR_0);
 	writel(1, tile->control + NPU_REG_INSTR_COUNT);
 	if (readl(tile->control + NPU_REG_ERROR) ||
 	    readl(tile->control + NPU_REG_INSTR_COUNT) != 1) {
@@ -198,9 +241,9 @@ static int run_tile(struct npu_tile *tile, const struct npu_tile_job *job)
 	}
 
 	/* The wrapper gates MM2S until COMPUTE. Arm both channels before START. */
-	ret = start_channel(&tile->rx, NPU_TILE_REPLY_BYTES, DMA_DEV_TO_MEM);
+	ret = start_channel(&tile->rx, rx_bytes, DMA_DEV_TO_MEM);
 	if (!ret)
-		ret = start_channel(&tile->tx, bytes, DMA_MEM_TO_DEV);
+		ret = start_channel(&tile->tx, tx_bytes, DMA_MEM_TO_DEV);
 	if (ret)
 		goto recover;
 
@@ -222,8 +265,11 @@ static int run_tile(struct npu_tile *tile, const struct npu_tile_job *job)
 		goto recover;
 
 	dma_rmb();
-	if (copy_to_user(u64_to_user_ptr(job->output), tile->rx.buffer, NPU_TILE_REPLY_BYTES))
-		return -EFAULT;
+	/* Legacy callers expect the status word. GEMM callers expect only data. */
+	if (instruction == NPU_INSTR_GEMM && (error || *(__le32 *)tile->rx.buffer)) {
+		ret = -EIO;
+		goto recover;
+	}
 	return 0;
 
 recover:
@@ -234,27 +280,74 @@ recover:
 	return ret;
 }
 
-static long tile_ioctl(struct file *file, unsigned int command, unsigned long arg)
+static int run_tile(struct npu_tile *tile, void __user *arg)
 {
-	struct npu_tile *tile = file->private_data;
 	struct npu_tile_job job;
+	size_t bytes;
 	int ret;
 
-	if (command != NPU_TILE_RUN)
-		return -ENOTTY;
-	if (copy_from_user(&job, (void __user *)arg, sizeof(job)))
+	if (copy_from_user(&job, arg, sizeof(job)))
 		return -EFAULT;
 	if (!job.k || job.k > NPU_TILE_MAX_K || job.reserved)
 		return -EINVAL;
+	bytes = job.k * NPU_TILE_BEAT_BYTES;
+	if (copy_from_user(tile->tx.buffer, u64_to_user_ptr(job.input), bytes))
+		return -EFAULT;
+	ret = run_dma(tile, NPU_INSTR_TILE, bytes, NPU_TILE_REPLY_BYTES);
+	if (ret)
+		return ret;
+	if (copy_to_user(u64_to_user_ptr(job.output), tile->rx.buffer, NPU_TILE_REPLY_BYTES))
+		return -EFAULT;
+	return 0;
+}
 
+static int run_gemm(struct npu_tile *tile, void __user *arg)
+{
+	struct npu_gemm_job job;
+	__le64 *header = tile->tx.buffer;
+	__le32 *reply = tile->rx.buffer;
+	size_t input_bytes, output_bytes;
+	int ret;
+
+	if (!tile->has_gemm)
+		return -EOPNOTSUPP;
+	if (copy_from_user(&job, arg, sizeof(job)))
+		return -EFAULT;
+	if (!npu_gemm_valid(&job))
+		return -EINVAL;
+
+	input_bytes = npu_gemm_input_bytes(&job);
+	output_bytes = npu_gemm_output_bytes(&job);
+	*header = cpu_to_le64((u64)NPU_GEMM_MAGIC << 48 | (u64)job.n_blocks << 32 |
+			      (u64)job.m_blocks << 16 | job.k);
+	if (copy_from_user(header + 1, u64_to_user_ptr(job.input), input_bytes))
+		return -EFAULT;
+	ret = run_dma(tile, NPU_INSTR_GEMM, sizeof(*header) + input_bytes,
+		      sizeof(*reply) + output_bytes);
+	if (ret)
+		return ret;
+	if (copy_to_user(u64_to_user_ptr(job.output), reply + 1, output_bytes))
+		return -EFAULT;
+	return 0;
+}
+
+static long tile_ioctl(struct file *file, unsigned int command, unsigned long arg)
+{
+	struct npu_tile *tile = file->private_data;
+	int ret;
+
+	if (command != NPU_TILE_RUN && command != NPU_GEMM_RUN)
+		return -ENOTTY;
 	if (mutex_lock_interruptible(&tile->lock))
 		return -ERESTARTSYS;
 	if (!tile->online)
 		ret = -ENODEV;
 	else if (tile->faulted)
 		ret = -EIO;
+	else if (command == NPU_GEMM_RUN)
+		ret = run_gemm(tile, (void __user *)arg);
 	else
-		ret = run_tile(tile, &job);
+		ret = run_tile(tile, (void __user *)arg);
 	mutex_unlock(&tile->lock);
 	return ret;
 }
@@ -289,6 +382,7 @@ static int tile_probe(struct platform_device *pdev)
 {
 	struct device *dev = &pdev->dev;
 	struct npu_tile *tile;
+	u32 version;
 	int ret;
 
 	tile = kzalloc(sizeof(*tile), GFP_KERNEL);
@@ -306,20 +400,24 @@ static int tile_probe(struct platform_device *pdev)
 	tile->reset = devm_gpiod_get(dev, "reset", GPIOD_OUT_HIGH);
 	if (IS_ERR(tile->reset))
 		return dev_err_probe(dev, PTR_ERR(tile->reset), "Missing tile reset GPIO\n");
-	ret = init_channel(dev, &tile->tx, "tx", NPU_TILE_MAX_K * NPU_TILE_BEAT_BYTES);
-	if (ret)
-		return dev_err_probe(dev, ret, "Cannot initialize MM2S\n");
-	ret = init_channel(dev, &tile->rx, "rx", NPU_TILE_REPLY_BYTES);
-	if (ret)
-		return dev_err_probe(dev, ret, "Cannot initialize S2MM\n");
 	udelay(1);
 	gpiod_set_value_cansleep(tile->reset, 0);
 	udelay(1);
+	version = readl(tile->control + NPU_REG_VERSION);
+	tile->has_gemm = version == NPU_VERSION_GEMM;
 	if (readl(tile->control + NPU_REG_ID) != NPU_ID ||
-	    readl(tile->control + NPU_REG_VERSION) != NPU_VERSION) {
+	    (!tile->has_gemm && version != NPU_VERSION_TILE)) {
 		gpiod_set_value_cansleep(tile->reset, 1);
 		return dev_err_probe(dev, -ENODEV, "Unexpected NPU control ID or version\n");
 	}
+
+	ret = init_channels(dev, tile);
+	if (ret) {
+		gpiod_set_value_cansleep(tile->reset, 1);
+		return dev_err_probe(dev, ret, "Cannot initialize NPU DMA channels\n");
+	}
+	dev_info(dev, "NPU version %#x, tile 4x4%s\n", version,
+		 tile->has_gemm ? " + GEMM16" : "");
 
 	tile->misc.minor = MISC_DYNAMIC_MINOR;
 	tile->misc.name = "npu_tile";

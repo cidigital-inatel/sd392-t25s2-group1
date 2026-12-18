@@ -1,6 +1,6 @@
 `timescale 1ns / 1ps
 
-// Scoreboard uses fixed-width signed registers to model modulo accumulation.
+// A referência usa registradores com sinal e largura fixa para reproduzir o estouro da soma.
 module tb_processing_element_random;
     logic clk = 0, rst = 1, clear = 0, in_valid = 0;
     logic signed [7:0] data_in = 0, weight_in = 0;
@@ -68,7 +68,7 @@ module tb_processing_element_random;
             check_cycle;
         end
         @(negedge clk); rst = 0; clear = 1; in_valid = 0; check_cycle;
-        // The largest positive INT8 product overflows signed INT32 here.
+        // A soma repetida do maior produto positivo de INT8 ultrapassa o limite de INT32.
         for (n = 0; n < 131072; n = n + 1) begin
             @(negedge clk);
             clear = 0; in_valid = 1; data_in = -128; weight_in = -128;

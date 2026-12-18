@@ -1,0 +1,823 @@
+Copyright 1986-2022 Xilinx, Inc. All Rights Reserved. Copyright 2022-2024 Advanced Micro Devices, Inc. All Rights Reserved.
+-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+| Tool Version      : Vivado v.2024.2 (lin64) Build 5239630 Fri Nov 08 22:34:34 MST 2024
+| Date              : Thu Dec 17 22:43:12 2026
+| Command           : report_timing_summary -delay_type min_max -report_unconstrained
+| Design            : npu_system_wrapper
+| Device            : xczu9eg-ffvb1156
+| Speed File        : -2  PRODUCTION 1.30 05-15-2022
+| Design State      : Routed
+| Temperature Grade : E
+-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+
+Timing Summary Report
+
+------------------------------------------------------------------------------------------------
+| Timer Settings
+| --------------
+------------------------------------------------------------------------------------------------
+
+  Enable Multi Corner Analysis               :  Yes
+  Enable Pessimism Removal                   :  Yes
+  Pessimism Removal Resolution               :  Nearest Common Node
+  Enable Input Delay Default Clock           :  No
+  Enable Preset / Clear Arcs                 :  No
+  Disable Flight Delays                      :  No
+  Ignore I/O Paths                           :  No
+  Timing Early Launch at Borrowing Latches   :  No
+  Borrow Time for Max Delay Exceptions       :  Yes
+  Merge Timing Exceptions                    :  Yes
+  Inter-SLR Compensation                     :  Conservative
+
+  Corner  Analyze    Analyze
+  Name    Max Paths  Min Paths
+  ------  ---------  ---------
+  Slow    Yes        Yes
+  Fast    Yes        Yes
+
+
+------------------------------------------------------------------------------------------------
+| Report Methodology
+| ------------------
+------------------------------------------------------------------------------------------------
+
+Rule     Severity  Description                       Violations
+-------  --------  --------------------------------  ----------
+HPDR-1   Warning   Port pin direction inconsistency  2
+LUTAR-1  Warning   LUT drives async reset alert      1
+
+Note: This report is based on the most recent report_methodology run and may not be up-to-date. Run report_methodology on the current design for the latest report.
+
+
+
+check_timing report
+
+Table of Contents
+-----------------
+1. checking no_clock (0)
+2. checking constant_clock (0)
+3. checking pulse_width_clock (0)
+4. checking unconstrained_internal_endpoints (0)
+5. checking no_input_delay (11)
+6. checking no_output_delay (4)
+7. checking multiple_clock (0)
+8. checking generated_clocks (0)
+9. checking loops (0)
+10. checking partial_input_delay (0)
+11. checking partial_output_delay (0)
+12. checking latch_loops (0)
+
+1. checking no_clock (0)
+------------------------
+ There are 0 register/latch pins with no clock.
+
+
+2. checking constant_clock (0)
+------------------------------
+ There are 0 register/latch pins with constant_clock.
+
+
+3. checking pulse_width_clock (0)
+---------------------------------
+ There are 0 register/latch pins which need pulse_width check
+
+
+4. checking unconstrained_internal_endpoints (0)
+------------------------------------------------
+ There are 0 pins that are not constrained for maximum delay.
+
+ There are 0 pins that are not constrained for maximum delay due to constant clock.
+
+
+5. checking no_input_delay (11)
+-------------------------------
+ There are 0 input ports with no input delay specified.
+
+ There are 11 input ports with no input delay but user has a false path constraint. (MEDIUM)
+
+
+6. checking no_output_delay (4)
+-------------------------------
+ There are 0 ports with no output delay specified.
+
+ There are 4 ports with no output delay but user has a false path constraint (MEDIUM)
+
+ There are 0 ports with no output delay but with a timing clock defined on it or propagating through it
+
+
+7. checking multiple_clock (0)
+------------------------------
+ There are 0 register/latch pins with multiple clocks.
+
+
+8. checking generated_clocks (0)
+--------------------------------
+ There are 0 generated clocks that are not connected to a clock source.
+
+
+9. checking loops (0)
+---------------------
+ There are 0 combinational loops in the design.
+
+
+10. checking partial_input_delay (0)
+------------------------------------
+ There are 0 input ports with partial input delay specified.
+
+
+11. checking partial_output_delay (0)
+-------------------------------------
+ There are 0 ports with partial output delay specified.
+
+
+12. checking latch_loops (0)
+----------------------------
+ There are 0 combinational latch loops in the design through latch input
+
+
+
+------------------------------------------------------------------------------------------------
+| Design Timing Summary
+| ---------------------
+------------------------------------------------------------------------------------------------
+
+    WNS(ns)      TNS(ns)  TNS Failing Endpoints  TNS Total Endpoints      WHS(ns)      THS(ns)  THS Failing Endpoints  THS Total Endpoints     WPWS(ns)     TPWS(ns)  TPWS Failing Endpoints  TPWS Total Endpoints
+    -------      -------  ---------------------  -------------------      -------      -------  ---------------------  -------------------     --------     --------  ----------------------  --------------------
+      3.777        0.000                      0                84501        0.011        0.000                      0                84501        3.500        0.000                       0                 21363
+
+
+All user specified timing constraints are met.
+
+
+------------------------------------------------------------------------------------------------
+| Clock Summary
+| -------------
+------------------------------------------------------------------------------------------------
+
+Clock     Waveform(ns)       Period(ns)      Frequency(MHz)
+-----     ------------       ----------      --------------
+clk_pl_0  {0.000 5.000}      10.000          100.000
+
+
+------------------------------------------------------------------------------------------------
+| Intra Clock Table
+| -----------------
+------------------------------------------------------------------------------------------------
+
+Clock             WNS(ns)      TNS(ns)  TNS Failing Endpoints  TNS Total Endpoints      WHS(ns)      THS(ns)  THS Failing Endpoints  THS Total Endpoints     WPWS(ns)     TPWS(ns)  TPWS Failing Endpoints  TPWS Total Endpoints
+-----             -------      -------  ---------------------  -------------------      -------      -------  ---------------------  -------------------     --------     --------  ----------------------  --------------------
+clk_pl_0            3.777        0.000                      0                84465        0.011        0.000                      0                84465        3.500        0.000                       0                 21363
+
+
+------------------------------------------------------------------------------------------------
+| Inter Clock Table
+| -----------------
+------------------------------------------------------------------------------------------------
+
+From Clock    To Clock          WNS(ns)      TNS(ns)  TNS Failing Endpoints  TNS Total Endpoints      WHS(ns)      THS(ns)  THS Failing Endpoints  THS Total Endpoints
+----------    --------          -------      -------  ---------------------  -------------------      -------      -------  ---------------------  -------------------
+
+
+------------------------------------------------------------------------------------------------
+| Other Path Groups Table
+| -----------------------
+------------------------------------------------------------------------------------------------
+
+Path Group         From Clock         To Clock               WNS(ns)      TNS(ns)  TNS Failing Endpoints  TNS Total Endpoints      WHS(ns)      THS(ns)  THS Failing Endpoints  THS Total Endpoints
+----------         ----------         --------               -------      -------  ---------------------  -------------------      -------      -------  ---------------------  -------------------
+**async_default**  clk_pl_0           clk_pl_0                 7.463        0.000                      0                   36        0.430        0.000                      0                   36
+
+
+------------------------------------------------------------------------------------------------
+| User Ignored Path Table
+| -----------------------
+------------------------------------------------------------------------------------------------
+
+Path Group    From Clock    To Clock
+----------    ----------    --------
+(none)        clk_pl_0
+(none)                      clk_pl_0
+(none)        clk_pl_0      clk_pl_0
+
+
+------------------------------------------------------------------------------------------------
+| Unconstrained Path Table
+| ------------------------
+------------------------------------------------------------------------------------------------
+
+Path Group    From Clock    To Clock
+----------    ----------    --------
+
+
+------------------------------------------------------------------------------------------------
+| Timing Details
+| --------------
+------------------------------------------------------------------------------------------------
+
+
+---------------------------------------------------------------------------------------------------
+From Clock:  clk_pl_0
+  To Clock:  clk_pl_0
+
+Setup :            0  Failing Endpoints,  Worst Slack        3.777ns,  Total Violation        0.000ns
+Hold  :            0  Failing Endpoints,  Worst Slack        0.011ns,  Total Violation        0.000ns
+PW    :            0  Failing Endpoints,  Worst Slack        3.500ns,  Total Violation        0.000ns
+---------------------------------------------------------------------------------------------------
+
+
+Max Delay Paths
+--------------------------------------------------------------------------------------
+Slack (MET) :             3.777ns  (required time - arrival time)
+  Source:                 npu_system_i/npu_system_0/inst/panels.engine/bh_reg_bram_0/CLKBWRCLK
+                            (rising edge-triggered cell RAMB36E2 clocked by clk_pl_0  {rise@0.000ns fall@5.000ns period=10.000ns})
+  Destination:            npu_system_i/npu_system_0/inst/panels.engine/pe[107].mac/acc_out_reg/DSP_A_B_DATA_INST/B[15]
+                            (rising edge-triggered cell DSP_A_B_DATA clocked by clk_pl_0  {rise@0.000ns fall@5.000ns period=10.000ns})
+  Path Group:             clk_pl_0
+  Path Type:              Setup (Max at Slow Process Corner)
+  Requirement:            10.000ns  (clk_pl_0 rise@10.000ns - clk_pl_0 rise@0.000ns)
+  Data Path Delay:        5.732ns  (logic 2.390ns (41.694%)  route 3.342ns (58.306%))
+  Logic Levels:           7  (RAMB36E2=7)
+  Clock Path Skew:        -0.112ns (DCD - SCD + CPR)
+    Destination Clock Delay (DCD):    1.735ns = ( 11.735 - 10.000 )
+    Source Clock Delay      (SCD):    1.941ns
+    Clock Pessimism Removal (CPR):    0.094ns
+  Clock Uncertainty:      0.130ns  ((TSJ^2 + DJ^2)^1/2) / 2 + PE
+    Total System Jitter     (TSJ):    0.071ns
+    Discrete Jitter          (DJ):    0.250ns
+    Phase Error              (PE):    0.000ns
+  Clock Net Delay (Source):      1.778ns (routing 0.567ns, distribution 1.211ns)
+  Clock Net Delay (Destination): 1.605ns (routing 0.510ns, distribution 1.095ns)
+
+    Location             Delay type                Incr(ns)  Path(ns)    Netlist Resource(s)
+  -------------------------------------------------------------------    -------------------
+                         (clock clk_pl_0 rise edge)
+                                                      0.000     0.000 r
+    PS8_X0Y0             PS8                          0.000     0.000 r  npu_system_i/zynq_ultra_ps_e_0/inst/PS8_i/PLCLK[0]
+                         net (fo=1, routed)           0.135     0.135    npu_system_i/zynq_ultra_ps_e_0/inst/pl_clk_unbuffered[0]
+    BUFG_PS_X0Y58        BUFG_PS (Prop_BUFG_PS_I_O)
+                                                      0.028     0.163 r  npu_system_i/zynq_ultra_ps_e_0/inst/buffer_pl_clk_0.PL_CLK_0_BUFG/O
+    X1Y1 (CLOCK_ROOT)    net (fo=22735, routed)       1.778     1.941    npu_system_i/npu_system_0/inst/panels.engine/aclk
+    RAMB36_X9Y3          RAMB36E2                                     r  npu_system_i/npu_system_0/inst/panels.engine/bh_reg_bram_0/CLKBWRCLK
+  -------------------------------------------------------------------    -------------------
+    RAMB36_X9Y3          RAMB36E2 (Prop_RAMB36E2_RAMB36_CLKBWRCLK_CASDOUTB[31])
+                                                      1.013     2.954 r  npu_system_i/npu_system_0/inst/panels.engine/bh_reg_bram_0/CASDOUTB[31]
+                         net (fo=1, routed)           0.028     2.982    npu_system_i/npu_system_0/inst/panels.engine/bh_reg_bram_0_n_36
+    RAMB36_X9Y4          RAMB36E2 (Prop_RAMB36E2_RAMB36_CASDINB[31]_CASDOUTB[31])
+                                                      0.210     3.192 r  npu_system_i/npu_system_0/inst/panels.engine/bh_reg_bram_1/CASDOUTB[31]
+                         net (fo=1, routed)           0.028     3.220    npu_system_i/npu_system_0/inst/panels.engine/bh_reg_bram_1_n_36
+    RAMB36_X9Y5          RAMB36E2 (Prop_RAMB36E2_RAMB36_CASDINB[31]_CASDOUTB[31])
+                                                      0.210     3.430 r  npu_system_i/npu_system_0/inst/panels.engine/bh_reg_bram_2/CASDOUTB[31]
+                         net (fo=1, routed)           0.028     3.458    npu_system_i/npu_system_0/inst/panels.engine/bh_reg_bram_2_n_36
+    RAMB36_X9Y6          RAMB36E2 (Prop_RAMB36E2_RAMB36_CASDINB[31]_CASDOUTB[31])
+                                                      0.210     3.668 r  npu_system_i/npu_system_0/inst/panels.engine/bh_reg_bram_3/CASDOUTB[31]
+                         net (fo=1, routed)           0.028     3.696    npu_system_i/npu_system_0/inst/panels.engine/bh_reg_bram_3_n_36
+    RAMB36_X9Y7          RAMB36E2 (Prop_RAMB36E2_RAMB36_CASDINB[31]_CASDOUTB[31])
+                                                      0.210     3.906 r  npu_system_i/npu_system_0/inst/panels.engine/bh_reg_bram_4/CASDOUTB[31]
+                         net (fo=1, routed)           0.028     3.934    npu_system_i/npu_system_0/inst/panels.engine/bh_reg_bram_4_n_36
+    RAMB36_X9Y8          RAMB36E2 (Prop_RAMB36E2_RAMB36_CASDINB[31]_CASDOUTB[31])
+                                                      0.210     4.144 r  npu_system_i/npu_system_0/inst/panels.engine/bh_reg_bram_5/CASDOUTB[31]
+                         net (fo=1, routed)           0.028     4.172    npu_system_i/npu_system_0/inst/panels.engine/bh_reg_bram_5_n_36
+    RAMB36_X9Y9          RAMB36E2 (Prop_RAMB36E2_RAMB36_CASDINB[31]_CASDOUTB[31])
+                                                      0.210     4.382 r  npu_system_i/npu_system_0/inst/panels.engine/bh_reg_bram_6/CASDOUTB[31]
+                         net (fo=1, routed)           0.028     4.410    npu_system_i/npu_system_0/inst/panels.engine/bh_reg_bram_6_n_36
+    RAMB36_X9Y10         RAMB36E2 (Prop_RAMB36E2_RAMB36_CASDINB[31]_DOUTBDOUT[31])
+                                                      0.117     4.527 r  npu_system_i/npu_system_0/inst/panels.engine/bh_reg_bram_7/DOUTBDOUT[31]
+                         net (fo=176, routed)         3.146     7.673    npu_system_i/npu_system_0/inst/panels.engine/pe[107].mac/acc_out_reg/B[15]
+    DSP48E2_X16Y41       DSP_A_B_DATA                                 r  npu_system_i/npu_system_0/inst/panels.engine/pe[107].mac/acc_out_reg/DSP_A_B_DATA_INST/B[15]
+  -------------------------------------------------------------------    -------------------
+
+                         (clock clk_pl_0 rise edge)
+                                                     10.000    10.000 r
+    PS8_X0Y0             PS8                          0.000    10.000 r  npu_system_i/zynq_ultra_ps_e_0/inst/PS8_i/PLCLK[0]
+                         net (fo=1, routed)           0.105    10.105    npu_system_i/zynq_ultra_ps_e_0/inst/pl_clk_unbuffered[0]
+    BUFG_PS_X0Y58        BUFG_PS (Prop_BUFG_PS_I_O)
+                                                      0.025    10.130 r  npu_system_i/zynq_ultra_ps_e_0/inst/buffer_pl_clk_0.PL_CLK_0_BUFG/O
+    X1Y1 (CLOCK_ROOT)    net (fo=22735, routed)       1.605    11.735    npu_system_i/npu_system_0/inst/panels.engine/pe[107].mac/acc_out_reg/CLK
+    DSP48E2_X16Y41       DSP_A_B_DATA                                 r  npu_system_i/npu_system_0/inst/panels.engine/pe[107].mac/acc_out_reg/DSP_A_B_DATA_INST/CLK
+                         clock pessimism              0.094    11.829
+                         clock uncertainty           -0.130    11.699
+    DSP48E2_X16Y41       DSP_A_B_DATA (Setup_DSP_A_B_DATA_DSP48E2_CLK_B[15])
+                                                     -0.249    11.450    npu_system_i/npu_system_0/inst/panels.engine/pe[107].mac/acc_out_reg/DSP_A_B_DATA_INST
+  -------------------------------------------------------------------
+                         required time                         11.450
+                         arrival time                          -7.673
+  -------------------------------------------------------------------
+                         slack                                  3.777
+
+
+
+
+
+Min Delay Paths
+--------------------------------------------------------------------------------------
+Slack (MET) :             0.011ns  (arrival time - required time)
+  Source:                 npu_system_i/axi_dma_0/U0/I_PRMRY_DATAMOVER/GEN_S2MM_FULL.I_S2MM_FULL_WRAPPER/GEN_INCLUDE_IBTTCC.I_S2MM_MSTR_IBTTCC/sig_realigner_btt2_reg[15]/C
+                            (rising edge-triggered cell FDRE clocked by clk_pl_0  {rise@0.000ns fall@5.000ns period=10.000ns})
+  Destination:            npu_system_i/axi_dma_0/U0/I_PRMRY_DATAMOVER/GEN_S2MM_FULL.I_S2MM_FULL_WRAPPER/GEN_INCLUDE_IBTTCC.I_S2MM_MSTR_IBTTCC/sig_realign_btt_reg_reg[15]/D
+                            (rising edge-triggered cell FDRE clocked by clk_pl_0  {rise@0.000ns fall@5.000ns period=10.000ns})
+  Path Group:             clk_pl_0
+  Path Type:              Hold (Min at Slow Process Corner)
+  Requirement:            0.000ns  (clk_pl_0 rise@0.000ns - clk_pl_0 rise@0.000ns)
+  Data Path Delay:        0.172ns  (logic 0.059ns (34.326%)  route 0.113ns (65.674%))
+  Logic Levels:           0
+  Clock Path Skew:        0.100ns (DCD - SCD - CPR)
+    Destination Clock Delay (DCD):    1.772ns
+    Source Clock Delay      (SCD):    1.526ns
+    Clock Pessimism Removal (CPR):    0.145ns
+  Clock Net Delay (Source):      1.396ns (routing 0.510ns, distribution 0.886ns)
+  Clock Net Delay (Destination): 1.609ns (routing 0.567ns, distribution 1.042ns)
+
+    Location             Delay type                Incr(ns)  Path(ns)    Netlist Resource(s)
+  -------------------------------------------------------------------    -------------------
+                         (clock clk_pl_0 rise edge)
+                                                      0.000     0.000 r
+    PS8_X0Y0             PS8                          0.000     0.000 r  npu_system_i/zynq_ultra_ps_e_0/inst/PS8_i/PLCLK[0]
+                         net (fo=1, routed)           0.105     0.105    npu_system_i/zynq_ultra_ps_e_0/inst/pl_clk_unbuffered[0]
+    BUFG_PS_X0Y58        BUFG_PS (Prop_BUFG_PS_I_O)
+                                                      0.025     0.130 r  npu_system_i/zynq_ultra_ps_e_0/inst/buffer_pl_clk_0.PL_CLK_0_BUFG/O
+    X1Y1 (CLOCK_ROOT)    net (fo=22735, routed)       1.396     1.526    npu_system_i/axi_dma_0/U0/I_PRMRY_DATAMOVER/GEN_S2MM_FULL.I_S2MM_FULL_WRAPPER/GEN_INCLUDE_IBTTCC.I_S2MM_MSTR_IBTTCC/s_axi_lite_aclk
+    SLICE_X55Y46         FDRE                                         r  npu_system_i/axi_dma_0/U0/I_PRMRY_DATAMOVER/GEN_S2MM_FULL.I_S2MM_FULL_WRAPPER/GEN_INCLUDE_IBTTCC.I_S2MM_MSTR_IBTTCC/sig_realigner_btt2_reg[15]/C
+  -------------------------------------------------------------------    -------------------
+    SLICE_X55Y46         FDRE (Prop_CFF2_SLICEM_C_Q)
+                                                      0.059     1.585 r  npu_system_i/axi_dma_0/U0/I_PRMRY_DATAMOVER/GEN_S2MM_FULL.I_S2MM_FULL_WRAPPER/GEN_INCLUDE_IBTTCC.I_S2MM_MSTR_IBTTCC/sig_realigner_btt2_reg[15]/Q
+                         net (fo=3, routed)           0.113     1.698    npu_system_i/axi_dma_0/U0/I_PRMRY_DATAMOVER/GEN_S2MM_FULL.I_S2MM_FULL_WRAPPER/GEN_INCLUDE_IBTTCC.I_S2MM_MSTR_IBTTCC/sig_realigner_btt2[15]
+    SLICE_X53Y47         FDRE                                         r  npu_system_i/axi_dma_0/U0/I_PRMRY_DATAMOVER/GEN_S2MM_FULL.I_S2MM_FULL_WRAPPER/GEN_INCLUDE_IBTTCC.I_S2MM_MSTR_IBTTCC/sig_realign_btt_reg_reg[15]/D
+  -------------------------------------------------------------------    -------------------
+
+                         (clock clk_pl_0 rise edge)
+                                                      0.000     0.000 r
+    PS8_X0Y0             PS8                          0.000     0.000 r  npu_system_i/zynq_ultra_ps_e_0/inst/PS8_i/PLCLK[0]
+                         net (fo=1, routed)           0.135     0.135    npu_system_i/zynq_ultra_ps_e_0/inst/pl_clk_unbuffered[0]
+    BUFG_PS_X0Y58        BUFG_PS (Prop_BUFG_PS_I_O)
+                                                      0.028     0.163 r  npu_system_i/zynq_ultra_ps_e_0/inst/buffer_pl_clk_0.PL_CLK_0_BUFG/O
+    X1Y1 (CLOCK_ROOT)    net (fo=22735, routed)       1.609     1.772    npu_system_i/axi_dma_0/U0/I_PRMRY_DATAMOVER/GEN_S2MM_FULL.I_S2MM_FULL_WRAPPER/GEN_INCLUDE_IBTTCC.I_S2MM_MSTR_IBTTCC/s_axi_lite_aclk
+    SLICE_X53Y47         FDRE                                         r  npu_system_i/axi_dma_0/U0/I_PRMRY_DATAMOVER/GEN_S2MM_FULL.I_S2MM_FULL_WRAPPER/GEN_INCLUDE_IBTTCC.I_S2MM_MSTR_IBTTCC/sig_realign_btt_reg_reg[15]/C
+                         clock pessimism             -0.145     1.627
+    SLICE_X53Y47         FDRE (Hold_AFF_SLICEM_C_D)
+                                                      0.060     1.687    npu_system_i/axi_dma_0/U0/I_PRMRY_DATAMOVER/GEN_S2MM_FULL.I_S2MM_FULL_WRAPPER/GEN_INCLUDE_IBTTCC.I_S2MM_MSTR_IBTTCC/sig_realign_btt_reg_reg[15]
+  -------------------------------------------------------------------
+                         required time                         -1.687
+                         arrival time                           1.698
+  -------------------------------------------------------------------
+                         slack                                  0.011
+
+
+
+
+
+Pulse Width Checks
+--------------------------------------------------------------------------------------
+Clock Name:         clk_pl_0
+Waveform(ns):       { 0.000 5.000 }
+Period(ns):         10.000
+Sources:            { npu_system_i/zynq_ultra_ps_e_0/inst/PS8_i/PLCLK[0] }
+
+Check Type        Corner  Lib Pin          Reference Pin  Required(ns)  Actual(ns)  Slack(ns)  Location  Pin
+Min Period        n/a     PS8/MAXIGP0ACLK  n/a            3.000         10.000      7.000      PS8_X0Y0  npu_system_i/zynq_ultra_ps_e_0/inst/PS8_i/MAXIGP0ACLK
+Low Pulse Width   Slow    PS8/MAXIGP0ACLK  n/a            1.500         5.000       3.500      PS8_X0Y0  npu_system_i/zynq_ultra_ps_e_0/inst/PS8_i/MAXIGP0ACLK
+High Pulse Width  Slow    PS8/MAXIGP0ACLK  n/a            1.500         5.000       3.500      PS8_X0Y0  npu_system_i/zynq_ultra_ps_e_0/inst/PS8_i/MAXIGP0ACLK
+
+
+
+---------------------------------------------------------------------------------------------------
+Path Group:  **async_default**
+From Clock:  clk_pl_0
+  To Clock:  clk_pl_0
+
+Setup :            0  Failing Endpoints,  Worst Slack        7.463ns,  Total Violation        0.000ns
+Hold  :            0  Failing Endpoints,  Worst Slack        0.430ns,  Total Violation        0.000ns
+---------------------------------------------------------------------------------------------------
+
+
+Max Delay Paths
+--------------------------------------------------------------------------------------
+Slack (MET) :             7.463ns  (required time - arrival time)
+  Source:                 npu_system_i/reset_pl/U0/ACTIVE_LOW_PR_OUT_DFF[0].FDRE_PER_N/C
+                            (rising edge-triggered cell FDRE clocked by clk_pl_0  {rise@0.000ns fall@5.000ns period=10.000ns})
+  Destination:            npu_system_i/npu_system_0/inst/fetch/fetch_inst/active_length_reg[1]/CLR
+                            (recovery check against rising-edge clock clk_pl_0  {rise@0.000ns fall@5.000ns period=10.000ns})
+  Path Group:             **async_default**
+  Path Type:              Recovery (Max at Slow Process Corner)
+  Requirement:            10.000ns  (clk_pl_0 rise@10.000ns - clk_pl_0 rise@0.000ns)
+  Data Path Delay:        2.145ns  (logic 0.130ns (6.061%)  route 2.015ns (93.939%))
+  Logic Levels:           1  (LUT2=1)
+  Clock Path Skew:        -0.196ns (DCD - SCD + CPR)
+    Destination Clock Delay (DCD):    1.509ns = ( 11.509 - 10.000 )
+    Source Clock Delay      (SCD):    1.796ns
+    Clock Pessimism Removal (CPR):    0.090ns
+  Clock Uncertainty:      0.130ns  ((TSJ^2 + DJ^2)^1/2) / 2 + PE
+    Total System Jitter     (TSJ):    0.071ns
+    Discrete Jitter          (DJ):    0.250ns
+    Phase Error              (PE):    0.000ns
+  Clock Net Delay (Source):      1.633ns (routing 0.567ns, distribution 1.066ns)
+  Clock Net Delay (Destination): 1.379ns (routing 0.510ns, distribution 0.869ns)
+
+    Location             Delay type                Incr(ns)  Path(ns)    Netlist Resource(s)
+  -------------------------------------------------------------------    -------------------
+                         (clock clk_pl_0 rise edge)
+                                                      0.000     0.000 r
+    PS8_X0Y0             PS8                          0.000     0.000 r  npu_system_i/zynq_ultra_ps_e_0/inst/PS8_i/PLCLK[0]
+                         net (fo=1, routed)           0.135     0.135    npu_system_i/zynq_ultra_ps_e_0/inst/pl_clk_unbuffered[0]
+    BUFG_PS_X0Y58        BUFG_PS (Prop_BUFG_PS_I_O)
+                                                      0.028     0.163 r  npu_system_i/zynq_ultra_ps_e_0/inst/buffer_pl_clk_0.PL_CLK_0_BUFG/O
+    X1Y1 (CLOCK_ROOT)    net (fo=22735, routed)       1.633     1.796    npu_system_i/reset_pl/U0/slowest_sync_clk
+    SLICE_X49Y123        FDRE                                         r  npu_system_i/reset_pl/U0/ACTIVE_LOW_PR_OUT_DFF[0].FDRE_PER_N/C
+  -------------------------------------------------------------------    -------------------
+    SLICE_X49Y123        FDRE (Prop_DFF_SLICEM_C_Q)
+                                                      0.078     1.874 r  npu_system_i/reset_pl/U0/ACTIVE_LOW_PR_OUT_DFF[0].FDRE_PER_N/Q
+                         net (fo=35, routed)          1.000     2.874    npu_system_i/tile_reset/Op1[0]
+    SLICE_X40Y49         LUT2 (Prop_E6LUT_SLICEM_I0_O)
+                                                      0.052     2.926 f  npu_system_i/tile_reset/Res[0]_INST_0/O
+                         net (fo=291, routed)         1.014     3.940    npu_system_i/npu_system_0/inst/fetch/fetch_inst/AR[0]
+    SLICE_X41Y40         FDCE                                         f  npu_system_i/npu_system_0/inst/fetch/fetch_inst/active_length_reg[1]/CLR
+  -------------------------------------------------------------------    -------------------
+
+                         (clock clk_pl_0 rise edge)
+                                                     10.000    10.000 r
+    PS8_X0Y0             PS8                          0.000    10.000 r  npu_system_i/zynq_ultra_ps_e_0/inst/PS8_i/PLCLK[0]
+                         net (fo=1, routed)           0.105    10.105    npu_system_i/zynq_ultra_ps_e_0/inst/pl_clk_unbuffered[0]
+    BUFG_PS_X0Y58        BUFG_PS (Prop_BUFG_PS_I_O)
+                                                      0.025    10.130 r  npu_system_i/zynq_ultra_ps_e_0/inst/buffer_pl_clk_0.PL_CLK_0_BUFG/O
+    X1Y1 (CLOCK_ROOT)    net (fo=22735, routed)       1.379    11.509    npu_system_i/npu_system_0/inst/fetch/fetch_inst/aclk
+    SLICE_X41Y40         FDCE                                         r  npu_system_i/npu_system_0/inst/fetch/fetch_inst/active_length_reg[1]/C
+                         clock pessimism              0.090    11.599
+                         clock uncertainty           -0.130    11.469
+    SLICE_X41Y40         FDCE (Recov_AFF_SLICEM_C_CLR)
+                                                     -0.066    11.403    npu_system_i/npu_system_0/inst/fetch/fetch_inst/active_length_reg[1]
+  -------------------------------------------------------------------
+                         required time                         11.403
+                         arrival time                          -3.940
+  -------------------------------------------------------------------
+                         slack                                  7.463
+
+
+
+
+
+Min Delay Paths
+--------------------------------------------------------------------------------------
+Slack (MET) :             0.430ns  (arrival time - required time)
+  Source:                 npu_system_i/npu_reset_gpio/U0/gpio_core_1/Not_Dual.gpio_Data_Out_reg[0]/C
+                            (rising edge-triggered cell FDSE clocked by clk_pl_0  {rise@0.000ns fall@5.000ns period=10.000ns})
+  Destination:            npu_system_i/npu_system_0/inst/fetch/fetch_inst/active_length_reg[0]/CLR
+                            (removal check against rising-edge clock clk_pl_0  {rise@0.000ns fall@5.000ns period=10.000ns})
+  Path Group:             **async_default**
+  Path Type:              Removal (Min at Fast Process Corner)
+  Requirement:            0.000ns  (clk_pl_0 rise@0.000ns - clk_pl_0 rise@0.000ns)
+  Data Path Delay:        0.426ns  (logic 0.053ns (12.441%)  route 0.373ns (87.559%))
+  Logic Levels:           1  (LUT2=1)
+  Clock Path Skew:        0.016ns (DCD - SCD - CPR)
+    Destination Clock Delay (DCD):    1.104ns
+    Source Clock Delay      (SCD):    0.965ns
+    Clock Pessimism Removal (CPR):    0.124ns
+  Clock Net Delay (Source):      0.872ns (routing 0.312ns, distribution 0.560ns)
+  Clock Net Delay (Destination): 0.988ns (routing 0.352ns, distribution 0.636ns)
+
+    Location             Delay type                Incr(ns)  Path(ns)    Netlist Resource(s)
+  -------------------------------------------------------------------    -------------------
+                         (clock clk_pl_0 rise edge)
+                                                      0.000     0.000 r
+    PS8_X0Y0             PS8                          0.000     0.000 r  npu_system_i/zynq_ultra_ps_e_0/inst/PS8_i/PLCLK[0]
+                         net (fo=1, routed)           0.076     0.076    npu_system_i/zynq_ultra_ps_e_0/inst/pl_clk_unbuffered[0]
+    BUFG_PS_X0Y58        BUFG_PS (Prop_BUFG_PS_I_O)
+                                                      0.017     0.093 r  npu_system_i/zynq_ultra_ps_e_0/inst/buffer_pl_clk_0.PL_CLK_0_BUFG/O
+    X1Y1 (CLOCK_ROOT)    net (fo=22735, routed)       0.872     0.965    npu_system_i/npu_reset_gpio/U0/gpio_core_1/s_axi_aclk
+    SLICE_X39Y48         FDSE                                         r  npu_system_i/npu_reset_gpio/U0/gpio_core_1/Not_Dual.gpio_Data_Out_reg[0]/C
+  -------------------------------------------------------------------    -------------------
+    SLICE_X39Y48         FDSE (Prop_GFF_SLICEL_C_Q)
+                                                      0.039     1.004 r  npu_system_i/npu_reset_gpio/U0/gpio_core_1/Not_Dual.gpio_Data_Out_reg[0]/Q
+                         net (fo=3, routed)           0.078     1.081    npu_system_i/tile_reset/Op2[0]
+    SLICE_X40Y49         LUT2 (Prop_E6LUT_SLICEM_I1_O)
+                                                      0.014     1.095 f  npu_system_i/tile_reset/Res[0]_INST_0/O
+                         net (fo=291, routed)         0.295     1.391    npu_system_i/npu_system_0/inst/fetch/fetch_inst/AR[0]
+    SLICE_X39Y40         FDCE                                         f  npu_system_i/npu_system_0/inst/fetch/fetch_inst/active_length_reg[0]/CLR
+  -------------------------------------------------------------------    -------------------
+
+                         (clock clk_pl_0 rise edge)
+                                                      0.000     0.000 r
+    PS8_X0Y0             PS8                          0.000     0.000 r  npu_system_i/zynq_ultra_ps_e_0/inst/PS8_i/PLCLK[0]
+                         net (fo=1, routed)           0.098     0.098    npu_system_i/zynq_ultra_ps_e_0/inst/pl_clk_unbuffered[0]
+    BUFG_PS_X0Y58        BUFG_PS (Prop_BUFG_PS_I_O)
+                                                      0.018     0.116 r  npu_system_i/zynq_ultra_ps_e_0/inst/buffer_pl_clk_0.PL_CLK_0_BUFG/O
+    X1Y1 (CLOCK_ROOT)    net (fo=22735, routed)       0.988     1.104    npu_system_i/npu_system_0/inst/fetch/fetch_inst/aclk
+    SLICE_X39Y40         FDCE                                         r  npu_system_i/npu_system_0/inst/fetch/fetch_inst/active_length_reg[0]/C
+                         clock pessimism             -0.124     0.980
+    SLICE_X39Y40         FDCE (Remov_HFF_SLICEL_C_CLR)
+                                                     -0.020     0.960    npu_system_i/npu_system_0/inst/fetch/fetch_inst/active_length_reg[0]
+  -------------------------------------------------------------------
+                         required time                         -0.960
+                         arrival time                           1.391
+  -------------------------------------------------------------------
+                         slack                                  0.430
+
+
+
+
+
+--------------------------------------------------------------------------------------
+Path Group:  (none)
+From Clock:  clk_pl_0
+  To Clock:
+
+Max Delay             4 Endpoints
+Min Delay             4 Endpoints
+--------------------------------------------------------------------------------------
+
+
+Max Delay Paths
+--------------------------------------------------------------------------------------
+Slack:                    inf
+  Source:                 npu_system_i/ov7670_camera/inst/config_rom/u_sccb/siod_drive_low_reg/C
+                            (rising edge-triggered cell FDRE clocked by clk_pl_0  {rise@0.000ns fall@5.000ns period=10.000ns})
+  Destination:            cam_siod
+                            (output port)
+  Path Group:             (none)
+  Path Type:              Max at Slow Process Corner
+  Data Path Delay:        6.897ns  (logic 5.883ns (85.299%)  route 1.014ns (14.701%))
+  Logic Levels:           2  (LUT1=1 OBUFT=1)
+  Clock Uncertainty:      0.127ns  ((TSJ^2 + DJ^2)^1/2) / 2 + PE
+    Total System Jitter     (TSJ):    0.050ns
+    Discrete Jitter          (DJ):    0.250ns
+    Phase Error              (PE):    0.000ns
+  Clock Net Delay (Source):      1.795ns (routing 0.567ns, distribution 1.228ns)
+  Timing Exception:       False Path
+
+    Location             Delay type                Incr(ns)  Path(ns)    Netlist Resource(s)
+  -------------------------------------------------------------------    -------------------
+                         (clock clk_pl_0 rise edge)
+                                                      0.000     0.000 r
+    PS8_X0Y0             PS8                          0.000     0.000 r  npu_system_i/zynq_ultra_ps_e_0/inst/PS8_i/PLCLK[0]
+                         net (fo=1, routed)           0.135     0.135    npu_system_i/zynq_ultra_ps_e_0/inst/pl_clk_unbuffered[0]
+    BUFG_PS_X0Y58        BUFG_PS (Prop_BUFG_PS_I_O)
+                                                      0.028     0.163 r  npu_system_i/zynq_ultra_ps_e_0/inst/buffer_pl_clk_0.PL_CLK_0_BUFG/O
+    X1Y1 (CLOCK_ROOT)    net (fo=22735, routed)       1.795     1.958    npu_system_i/ov7670_camera/inst/config_rom/u_sccb/aclk
+    SLICE_X82Y174        FDRE                                         r  npu_system_i/ov7670_camera/inst/config_rom/u_sccb/siod_drive_low_reg/C
+  -------------------------------------------------------------------    -------------------
+    SLICE_X82Y174        FDRE (Prop_EFF2_SLICEM_C_Q)
+                                                      0.079     2.037 f  npu_system_i/ov7670_camera/inst/config_rom/u_sccb/siod_drive_low_reg/Q
+                         net (fo=2, routed)           0.211     2.248    npu_system_i_n_4
+    SLICE_X82Y174        LUT1 (Prop_A6LUT_SLICEM_I0_O)
+                                                      0.038     2.286 r  cam_siod_OBUFT_inst_i_1/O
+                         net (fo=1, routed)           0.803     3.089    cam_siod_TRI
+    G20                  OBUFT (TriStatD_OUTBUF_HDIOB_M_T_O)
+                                                      5.766     8.855 r  cam_siod_OBUFT_inst/O
+                         net (fo=0)                   0.000     8.855    cam_siod
+    G20                                                               r  cam_siod (INOUT)
+  -------------------------------------------------------------------    -------------------
+
+
+
+
+
+Min Delay Paths
+--------------------------------------------------------------------------------------
+Slack:                    inf
+  Source:                 npu_system_i/ov7670_camera/inst/config_rom/u_sccb/sioc_reg/C
+                            (rising edge-triggered cell FDSE clocked by clk_pl_0  {rise@0.000ns fall@5.000ns period=10.000ns})
+  Destination:            cam_sioc
+                            (output port)
+  Path Group:             (none)
+  Path Type:              Min at Fast Process Corner
+  Data Path Delay:        1.633ns  (logic 1.210ns (74.087%)  route 0.423ns (25.913%))
+  Logic Levels:           1  (OBUFT=1)
+  Clock Uncertainty:      0.127ns  ((TSJ^2 + DJ^2)^1/2) / 2 + PE
+    Total System Jitter     (TSJ):    0.050ns
+    Discrete Jitter          (DJ):    0.250ns
+    Phase Error              (PE):    0.000ns
+  Clock Net Delay (Source):      0.990ns (routing 0.312ns, distribution 0.678ns)
+  Timing Exception:       False Path
+
+    Location             Delay type                Incr(ns)  Path(ns)    Netlist Resource(s)
+  -------------------------------------------------------------------    -------------------
+                         (clock clk_pl_0 rise edge)
+                                                      0.000     0.000 r
+    PS8_X0Y0             PS8                          0.000     0.000 r  npu_system_i/zynq_ultra_ps_e_0/inst/PS8_i/PLCLK[0]
+                         net (fo=1, routed)           0.076     0.076    npu_system_i/zynq_ultra_ps_e_0/inst/pl_clk_unbuffered[0]
+    BUFG_PS_X0Y58        BUFG_PS (Prop_BUFG_PS_I_O)
+                                                      0.017     0.093 r  npu_system_i/zynq_ultra_ps_e_0/inst/buffer_pl_clk_0.PL_CLK_0_BUFG/O
+    X1Y1 (CLOCK_ROOT)    net (fo=22735, routed)       0.990     1.083    npu_system_i/ov7670_camera/inst/config_rom/u_sccb/aclk
+    SLICE_X82Y174        FDSE                                         r  npu_system_i/ov7670_camera/inst/config_rom/u_sccb/sioc_reg/C
+  -------------------------------------------------------------------    -------------------
+    SLICE_X82Y174        FDSE (Prop_FFF_SLICEM_C_Q)
+                                                      0.037     1.120 f  npu_system_i/ov7670_camera/inst/config_rom/u_sccb/sioc_reg/Q
+                         net (fo=2, routed)           0.423     1.543    cam_sioc_TRI
+    F20                  OBUFT (TriStatE_OUTBUF_HDIOB_S_T_O)
+                                                      1.173     2.715 r  cam_sioc_OBUFT_inst/O
+                         net (fo=0)                   0.000     2.715    cam_sioc
+    F20                                                               r  cam_sioc (INOUT)
+  -------------------------------------------------------------------    -------------------
+
+
+
+
+
+--------------------------------------------------------------------------------------
+Path Group:  (none)
+From Clock:
+  To Clock:  clk_pl_0
+
+Max Delay            12 Endpoints
+Min Delay            12 Endpoints
+--------------------------------------------------------------------------------------
+
+
+Max Delay Paths
+--------------------------------------------------------------------------------------
+Slack:                    inf
+  Source:                 cam_d[2]
+                            (input port)
+  Destination:            npu_system_i/ov7670_camera/inst/data_meta_reg[2]/D
+                            (rising edge-triggered cell FDRE clocked by clk_pl_0  {rise@0.000ns fall@5.000ns period=10.000ns})
+  Path Group:             (none)
+  Path Type:              Setup (Max at Slow Process Corner)
+  Data Path Delay:        3.925ns  (logic 1.329ns (33.865%)  route 2.596ns (66.135%))
+  Logic Levels:           2  (IBUFCTRL=1 INBUF=1)
+  Clock Path Skew:        1.572ns (DCD - SCD + CPR)
+    Destination Clock Delay (DCD):    1.572ns
+    Source Clock Delay      (SCD):    0.000ns
+    Clock Pessimism Removal (CPR):    0.000ns
+  Clock Uncertainty:      0.127ns  ((TSJ^2 + DJ^2)^1/2) / 2 + PE
+    Total System Jitter     (TSJ):    0.050ns
+    Discrete Jitter          (DJ):    0.250ns
+    Phase Error              (PE):    0.000ns
+  Clock Net Delay (Destination): 1.442ns (routing 0.510ns, distribution 0.932ns)
+  Timing Exception:       False Path
+
+    Location             Delay type                Incr(ns)  Path(ns)    Netlist Resource(s)
+  -------------------------------------------------------------------    -------------------
+    A22                                               0.000     0.000 r  cam_d[2] (IN)
+                         net (fo=0)                   0.000     0.000    cam_d_IBUF[2]_inst/I
+    A22                  INBUF (Prop_INBUF_HDIOB_S_PAD_O)
+                                                      1.329     1.329 r  cam_d_IBUF[2]_inst/INBUF_INST/O
+                         net (fo=1, routed)           0.000     1.329    cam_d_IBUF[2]_inst/OUT
+    A22                  IBUFCTRL (Prop_IBUFCTRL_HDIOB_S_I_O)
+                                                      0.000     1.329 r  cam_d_IBUF[2]_inst/IBUFCTRL_INST/O
+                         net (fo=1, routed)           2.596     3.925    npu_system_i/ov7670_camera/inst/cam_d[2]
+    SLICE_X59Y39         FDRE                                         r  npu_system_i/ov7670_camera/inst/data_meta_reg[2]/D
+  -------------------------------------------------------------------    -------------------
+
+                         (clock clk_pl_0 rise edge)
+                                                      0.000     0.000 r
+    PS8_X0Y0             PS8                          0.000     0.000 r  npu_system_i/zynq_ultra_ps_e_0/inst/PS8_i/PLCLK[0]
+                         net (fo=1, routed)           0.105     0.105    npu_system_i/zynq_ultra_ps_e_0/inst/pl_clk_unbuffered[0]
+    BUFG_PS_X0Y58        BUFG_PS (Prop_BUFG_PS_I_O)
+                                                      0.025     0.130 r  npu_system_i/zynq_ultra_ps_e_0/inst/buffer_pl_clk_0.PL_CLK_0_BUFG/O
+    X1Y1 (CLOCK_ROOT)    net (fo=22735, routed)       1.442     1.572    npu_system_i/ov7670_camera/inst/aclk
+    SLICE_X59Y39         FDRE                                         r  npu_system_i/ov7670_camera/inst/data_meta_reg[2]/C
+
+
+
+
+
+Min Delay Paths
+--------------------------------------------------------------------------------------
+Slack:                    inf
+  Source:                 npu_system_i/zynq_ultra_ps_e_0/inst/PS8_i/EMIOGPIOO[95]
+                            (internal pin)
+  Destination:            npu_system_i/reset_pl/U0/EXT_LPF/ACTIVE_LOW_EXT.ACT_LO_EXT/GENERATE_LEVEL_P_S_CDC.SINGLE_BIT.CROSS_PLEVEL_IN2SCNDRY_IN_cdc_to/D
+                            (rising edge-triggered cell FDRE clocked by clk_pl_0  {rise@0.000ns fall@5.000ns period=10.000ns})
+  Path Group:             (none)
+  Path Type:              Hold (Min at Fast Process Corner)
+  Data Path Delay:        0.647ns  (logic 0.035ns (5.410%)  route 0.612ns (94.590%))
+  Logic Levels:           1  (LUT1=1)
+  Clock Uncertainty:      0.127ns  ((TSJ^2 + DJ^2)^1/2) / 2 + PE
+    Total System Jitter     (TSJ):    0.050ns
+    Discrete Jitter          (DJ):    0.250ns
+    Phase Error              (PE):    0.000ns
+  Clock Net Delay (Destination): 1.003ns (routing 0.352ns, distribution 0.651ns)
+  Timing Exception:       False Path
+
+    Location             Delay type                Incr(ns)  Path(ns)    Netlist Resource(s)
+  -------------------------------------------------------------------    -------------------
+    PS8_X0Y0             PS8                          0.000     0.000 f  npu_system_i/zynq_ultra_ps_e_0/inst/PS8_i/EMIOGPIOO[95]
+                         net (fo=1, routed)           0.507     0.507    npu_system_i/reset_pl/U0/EXT_LPF/ACTIVE_LOW_EXT.ACT_LO_EXT/ext_reset_in
+    SLICE_X48Y123        LUT1 (Prop_H6LUT_SLICEL_I0_O)
+                                                      0.035     0.542 r  npu_system_i/reset_pl/U0/EXT_LPF/ACTIVE_LOW_EXT.ACT_LO_EXT/GENERATE_LEVEL_P_S_CDC.SINGLE_BIT.CROSS_PLEVEL_IN2SCNDRY_IN_cdc_to_i_1/O
+                         net (fo=1, routed)           0.105     0.647    npu_system_i/reset_pl/U0/EXT_LPF/ACTIVE_LOW_EXT.ACT_LO_EXT/exr_d1
+    SLICE_X48Y123        FDRE                                         r  npu_system_i/reset_pl/U0/EXT_LPF/ACTIVE_LOW_EXT.ACT_LO_EXT/GENERATE_LEVEL_P_S_CDC.SINGLE_BIT.CROSS_PLEVEL_IN2SCNDRY_IN_cdc_to/D
+  -------------------------------------------------------------------    -------------------
+
+                         (clock clk_pl_0 rise edge)
+                                                      0.000     0.000 r
+    PS8_X0Y0             PS8                          0.000     0.000 r  npu_system_i/zynq_ultra_ps_e_0/inst/PS8_i/PLCLK[0]
+                         net (fo=1, routed)           0.098     0.098    npu_system_i/zynq_ultra_ps_e_0/inst/pl_clk_unbuffered[0]
+    BUFG_PS_X0Y58        BUFG_PS (Prop_BUFG_PS_I_O)
+                                                      0.018     0.116 r  npu_system_i/zynq_ultra_ps_e_0/inst/buffer_pl_clk_0.PL_CLK_0_BUFG/O
+    X1Y1 (CLOCK_ROOT)    net (fo=22735, routed)       1.003     1.119    npu_system_i/reset_pl/U0/EXT_LPF/ACTIVE_LOW_EXT.ACT_LO_EXT/slowest_sync_clk
+    SLICE_X48Y123        FDRE                                         r  npu_system_i/reset_pl/U0/EXT_LPF/ACTIVE_LOW_EXT.ACT_LO_EXT/GENERATE_LEVEL_P_S_CDC.SINGLE_BIT.CROSS_PLEVEL_IN2SCNDRY_IN_cdc_to/C
+
+
+
+
+
+--------------------------------------------------------------------------------------
+Path Group:  (none)
+From Clock:  clk_pl_0
+  To Clock:  clk_pl_0
+
+Max Delay           209 Endpoints
+Min Delay           209 Endpoints
+--------------------------------------------------------------------------------------
+
+
+Max Delay Paths
+--------------------------------------------------------------------------------------
+Slack:                    inf
+  Source:                 npu_system_i/ov7670_camera/inst/config_rom/config_done_reg/C
+                            (rising edge-triggered cell FDRE clocked by clk_pl_0  {rise@0.000ns fall@5.000ns period=10.000ns})
+  Destination:            npu_system_i/camera_gpio/U0/gpio_core_1/Dual.INPUT_DOUBLE_REGS5/GENERATE_LEVEL_P_S_CDC.MULTI_BIT.FOR_IN_cdc_to[0].CROSS2_PLEVEL_IN2SCNDRY_IN_cdc_to/D
+                            (rising edge-triggered cell FDRE clocked by clk_pl_0  {rise@0.000ns fall@5.000ns period=10.000ns})
+  Path Group:             (none)
+  Path Type:              Setup (Max at Slow Process Corner)
+  Data Path Delay:        1.885ns  (logic 0.080ns (4.244%)  route 1.805ns (95.756%))
+  Logic Levels:           0
+  Clock Path Skew:        -0.405ns (DCD - SCD + CPR)
+    Destination Clock Delay (DCD):    1.514ns
+    Source Clock Delay      (SCD):    1.919ns
+    Clock Pessimism Removal (CPR):    0.000ns
+  Clock Uncertainty:      0.130ns  ((TSJ^2 + DJ^2)^1/2) / 2 + PE
+    Total System Jitter     (TSJ):    0.071ns
+    Discrete Jitter          (DJ):    0.250ns
+    Phase Error              (PE):    0.000ns
+  Clock Net Delay (Source):      1.756ns (routing 0.567ns, distribution 1.189ns)
+  Clock Net Delay (Destination): 1.384ns (routing 0.510ns, distribution 0.874ns)
+  Timing Exception:       False Path
+
+    Location             Delay type                Incr(ns)  Path(ns)    Netlist Resource(s)
+  -------------------------------------------------------------------    -------------------
+                         (clock clk_pl_0 rise edge)
+                                                      0.000     0.000 r
+    PS8_X0Y0             PS8                          0.000     0.000 r  npu_system_i/zynq_ultra_ps_e_0/inst/PS8_i/PLCLK[0]
+                         net (fo=1, routed)           0.135     0.135    npu_system_i/zynq_ultra_ps_e_0/inst/pl_clk_unbuffered[0]
+    BUFG_PS_X0Y58        BUFG_PS (Prop_BUFG_PS_I_O)
+                                                      0.028     0.163 r  npu_system_i/zynq_ultra_ps_e_0/inst/buffer_pl_clk_0.PL_CLK_0_BUFG/O
+    X1Y1 (CLOCK_ROOT)    net (fo=22735, routed)       1.756     1.919    npu_system_i/ov7670_camera/inst/config_rom/aclk
+    SLICE_X77Y160        FDRE                                         r  npu_system_i/ov7670_camera/inst/config_rom/config_done_reg/C
+  -------------------------------------------------------------------    -------------------
+    SLICE_X77Y160        FDRE (Prop_DFF2_SLICEM_C_Q)
+                                                      0.080     1.999 r  npu_system_i/ov7670_camera/inst/config_rom/config_done_reg/Q
+                         net (fo=4, routed)           1.805     3.804    npu_system_i/camera_gpio/U0/gpio_core_1/Dual.INPUT_DOUBLE_REGS5/gpio2_io_i[0]
+    SLICE_X45Y43         FDRE                                         r  npu_system_i/camera_gpio/U0/gpio_core_1/Dual.INPUT_DOUBLE_REGS5/GENERATE_LEVEL_P_S_CDC.MULTI_BIT.FOR_IN_cdc_to[0].CROSS2_PLEVEL_IN2SCNDRY_IN_cdc_to/D
+  -------------------------------------------------------------------    -------------------
+
+                         (clock clk_pl_0 rise edge)
+                                                      0.000     0.000 r
+    PS8_X0Y0             PS8                          0.000     0.000 r  npu_system_i/zynq_ultra_ps_e_0/inst/PS8_i/PLCLK[0]
+                         net (fo=1, routed)           0.105     0.105    npu_system_i/zynq_ultra_ps_e_0/inst/pl_clk_unbuffered[0]
+    BUFG_PS_X0Y58        BUFG_PS (Prop_BUFG_PS_I_O)
+                                                      0.025     0.130 r  npu_system_i/zynq_ultra_ps_e_0/inst/buffer_pl_clk_0.PL_CLK_0_BUFG/O
+    X1Y1 (CLOCK_ROOT)    net (fo=22735, routed)       1.384     1.514    npu_system_i/camera_gpio/U0/gpio_core_1/Dual.INPUT_DOUBLE_REGS5/s_axi_aclk
+    SLICE_X45Y43         FDRE                                         r  npu_system_i/camera_gpio/U0/gpio_core_1/Dual.INPUT_DOUBLE_REGS5/GENERATE_LEVEL_P_S_CDC.MULTI_BIT.FOR_IN_cdc_to[0].CROSS2_PLEVEL_IN2SCNDRY_IN_cdc_to/C
+
+
+
+
+
+Min Delay Paths
+--------------------------------------------------------------------------------------
+Slack:                    inf
+  Source:                 npu_system_i/control_interconnect/inst/clk_map/psr_aclk/U0/ACTIVE_LOW_BSR_OUT_DFF[0].FDRE_BSR_N/C
+                            (rising edge-triggered cell FDRE clocked by clk_pl_0  {rise@0.000ns fall@5.000ns period=10.000ns})
+  Destination:            <hidden>
+                            (removal check against rising-edge clock clk_pl_0  {rise@0.000ns fall@5.000ns period=10.000ns})
+  Path Group:             (none)
+  Path Type:              Removal (Min at Fast Process Corner)
+  Data Path Delay:        0.169ns  (logic 0.038ns (22.541%)  route 0.131ns (77.459%))
+  Logic Levels:           0
+  Clock Path Skew:        0.143ns (DCD - SCD - CPR)
+    Destination Clock Delay (DCD):    1.097ns
+    Source Clock Delay      (SCD):    0.954ns
+    Clock Pessimism Removal (CPR):    -0.000ns
+  Clock Uncertainty:      0.130ns  ((TSJ^2 + DJ^2)^1/2) / 2 + PE
+    Total System Jitter     (TSJ):    0.071ns
+    Discrete Jitter          (DJ):    0.250ns
+    Phase Error              (PE):    0.000ns
+  Clock Net Delay (Source):      0.861ns (routing 0.312ns, distribution 0.549ns)
+  Clock Net Delay (Destination): 0.981ns (routing 0.352ns, distribution 0.629ns)
+  Timing Exception:       False Path
+
+    Location             Delay type                Incr(ns)  Path(ns)    Netlist Resource(s)
+  -------------------------------------------------------------------    -------------------
+                         (clock clk_pl_0 rise edge)
+                                                      0.000     0.000 r
+    PS8_X0Y0             PS8                          0.000     0.000 r  npu_system_i/zynq_ultra_ps_e_0/inst/PS8_i/PLCLK[0]
+                         net (fo=1, routed)           0.076     0.076    npu_system_i/zynq_ultra_ps_e_0/inst/pl_clk_unbuffered[0]
+    BUFG_PS_X0Y58        BUFG_PS (Prop_BUFG_PS_I_O)
+                                                      0.017     0.093 r  npu_system_i/zynq_ultra_ps_e_0/inst/buffer_pl_clk_0.PL_CLK_0_BUFG/O
+    X1Y1 (CLOCK_ROOT)    net (fo=22735, routed)       0.861     0.954    npu_system_i/control_interconnect/inst/clk_map/psr_aclk/U0/aclk
+    SLICE_X41Y63         FDRE                                         r  npu_system_i/control_interconnect/inst/clk_map/psr_aclk/U0/ACTIVE_LOW_BSR_OUT_DFF[0].FDRE_BSR_N/C
+  -------------------------------------------------------------------    -------------------
+    SLICE_X41Y63         FDRE (Prop_EFF_SLICEM_C_Q)
+                                                      0.038     0.992 r  npu_system_i/control_interconnect/inst/clk_map/psr_aclk/U0/ACTIVE_LOW_BSR_OUT_DFF[0].FDRE_BSR_N/Q
+                         net (fo=129, routed)         0.131     1.122    <hidden>
+    SLICE_X42Y61         FDCE                                         f  <hidden>  (IS_INVERTED)
+  -------------------------------------------------------------------    -------------------
+
+                         (clock clk_pl_0 rise edge)
+                                                      0.000     0.000 r
+    PS8_X0Y0             PS8                          0.000     0.000 r  npu_system_i/zynq_ultra_ps_e_0/inst/PS8_i/PLCLK[0]
+                         net (fo=1, routed)           0.098     0.098    npu_system_i/zynq_ultra_ps_e_0/inst/pl_clk_unbuffered[0]
+    BUFG_PS_X0Y58        BUFG_PS (Prop_BUFG_PS_I_O)
+                                                      0.018     0.116 r  npu_system_i/zynq_ultra_ps_e_0/inst/buffer_pl_clk_0.PL_CLK_0_BUFG/O
+    X1Y1 (CLOCK_ROOT)    net (fo=22735, routed)       0.981     1.097    <hidden>
+    SLICE_X42Y61         FDCE                                         r  <hidden>

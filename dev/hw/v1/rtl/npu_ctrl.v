@@ -1,10 +1,10 @@
 `timescale 1ns / 1ps
 
-// NPU Control v1 - AXI4-Lite slave register interface.
-// Register map (byte offsets):
+// Controle da NPU pela interface AXI4-Lite.
+// Deslocamentos dos registradores em bytes
 // 0x00 ID, 0x04 VERSION, 0x08 INSTR_COUNT, 0x0C CMD,
 // 0x10 STATUS, 0x14 ERROR.
-// With ENABLE_INSTRUCTION_WRITES, 0x400 + 4*i writes instruction i.
+// Com ENABLE_INSTRUCTION_WRITES, o endereço 0x400 + 4*i grava a instrução i.
 module npu_ctrl #(
     parameter [31:0] NPU_ID          = 32'h4E50_5531, // "NPU1"
     parameter [31:0] NPU_VERSION     = 32'h0001_0000,
@@ -53,7 +53,7 @@ module npu_ctrl #(
     localparam [7:0] ADDR_STATUS      = 8'h10;
     localparam [7:0] ADDR_ERROR       = 8'h14;
 
-    // Controller faults use a separate range from scheduler error codes.
+    // As falhas do controlador usam códigos distintos dos erros do escalonador.
     localparam [7:0] ERR_BUSY = 8'h80;
     localparam [7:0] ERR_INSTR_COUNT = 8'h81;
     localparam [7:0] ERR_INSTR_WRITE = 8'h82;
@@ -87,8 +87,8 @@ module npu_ctrl #(
     assign s_axi_wready  = s_axi_aresetn && !w_hold_valid  && !s_axi_bvalid;
     assign s_axi_arready = s_axi_aresetn && !s_axi_rvalid;
 
-    // AXI4-Lite write address/data channels are captured independently.
-    // The write is committed only after both handshakes have completed.
+    // Os canais de endereço e dados podem chegar em ciclos distintos.
+    // A escrita só ocorre depois que os dois canais concluem a transferência.
     always @(posedge s_axi_aclk) begin
         if (!s_axi_aresetn) begin
             awaddr_hold  <= {C_S_AXI_ADDR_WIDTH{1'b0}};
@@ -108,7 +108,7 @@ module npu_ctrl #(
             instruction_wdata <= 0;
             instruction_zero_written <= 1'b0;
         end else begin
-            start <= 1'b0; // one-cycle pulse
+            start <= 1'b0; // Pulso de um ciclo
             instruction_we <= 1'b0;
             previous_error_valid <= npu_error_valid;
 
@@ -149,7 +149,7 @@ module npu_ctrl #(
                     else
                         error_status <= ERR_INSTR_COUNT;
                 end else if (awaddr_hold == ADDR_CMD && wstrb_hold[0]) begin
-                    // W1C: software clears sticky DONE and ERROR status.
+                    // O software escreve 1 para limpar os respectivos estados DONE e ERROR.
                     if (wdata_hold[1])
                         done_status <= 1'b0;
                     if (wdata_hold[2])
@@ -168,16 +168,16 @@ module npu_ctrl #(
                 end
             end
 
-            // Hardware events have priority over software clear in same cycle.
+            // Um evento de hardware prevalece sobre a limpeza solicitada na mesma borda.
             if (npu_done)
                 done_status <= 1'b1;
-            // A held scheduler error is one event, so W1C can acknowledge it.
+            // Um erro mantido em nível alto gera um único evento e permite a limpeza por software.
             if (npu_error_valid && !previous_error_valid)
                 error_status <= npu_error;
         end
     end
 
-    // AXI4-Lite read channel. RVALID/data remain stable during backpressure.
+    // Mantém RVALID e o dado de leitura estáveis enquanto o mestre não aceita a resposta.
     always @(*) begin
         case (s_axi_araddr)
             ADDR_ID:          read_mux = NPU_ID;

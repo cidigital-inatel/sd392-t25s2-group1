@@ -84,6 +84,7 @@ dkms.conf
 *.tmp
 *.str
 *.txt
+!/dev/sw/v1/yolo/requirements.txt
 .Xil/
 .synth/
 # Licencas locais do Vivado
@@ -105,6 +106,7 @@ dkms.conf
 !/dev/hw/v0/releases/zcu102_cnn_mnist.xsa
 !/dev/hw/v0/releases/ov7670/zcu102_cnn_ov7670.xsa
 !/dev/hw/v1/releases/zcu102_npu_v1.xsa
+!/dev/hw/v1/releases/camera_gemm/zcu102_npu_v1_camera_gemm.xsa
 /dev/hw/v0/releases/*.zip
 /dev/hw/v1/build/
 *.wic
@@ -151,6 +153,7 @@ hc_output/
 !/dev/hw/v0/releases/reports/*_routed.rpt
 !/dev/hw/v0/releases/ov7670/reports/*_routed.rpt
 !/dev/hw/v1/releases/reports/*_routed.rpt
+!/dev/hw/v1/releases/camera_gemm/reports/*_routed.rpt
 *.summary
 *.smsg
 *.done

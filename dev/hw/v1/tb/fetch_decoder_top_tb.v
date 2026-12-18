@@ -23,7 +23,7 @@ module fetch_decoder_top_tb;
     reg instr_ready;
 
     // ==========================================
-    // 2. SAIDAS DO FETCH
+    // 2. SAÍDAS DO MÓDULO DE BUSCA
     // ==========================================
 
     wire [15:0] instruction;
@@ -33,7 +33,7 @@ module fetch_decoder_top_tb;
     wire done;
 
     // ==========================================
-    // 3. SAIDAS DO DECODER
+    // 3. SAÍDAS DO DECODIFICADOR
     // ==========================================
 
     wire [1:0] unit_id;
@@ -47,7 +47,7 @@ module fetch_decoder_top_tb;
     wire invalid_instr;
     wire instruction_accept;
 
-    // Variaveis auxiliares
+    // Variáveis auxiliares
     integer received;
     integer executions;
     integer errors;
@@ -59,7 +59,7 @@ module fetch_decoder_top_tb;
     reg [ADDR_WIDTH:0] held_pc;
 
     // ==========================================
-    // 4. INSTANCIA DO MODULO INTEGRADO
+    // 4. INSTÂNCIA DO MÓDULO INTEGRADO
     // ==========================================
 
     fetch_decoder_top #(
@@ -97,7 +97,7 @@ module fetch_decoder_top_tb;
     );
 
     // ==========================================
-    // 5. GERACAO DO CLOCK - 100 MHz
+    // 5. GERAÇÃO DO CLOCK - 100 MHz
     // ==========================================
 
     initial clk = 1'b0;
@@ -105,7 +105,7 @@ module fetch_decoder_top_tb;
     always #5 clk = ~clk;
 
     // ==========================================
-    // 6. CARREGAMENTO DA MEMORIA
+    // 6. CARREGAMENTO DA MEMÓRIA
     // ==========================================
 
     task write_instruction;
@@ -130,7 +130,7 @@ module fetch_decoder_top_tb;
     endtask
 
     // ==========================================
-    // 7. INICIO DO PROGRAMA
+    // 7. INÍCIO DO PROGRAMA
     // ==========================================
 
     task start_program;
@@ -148,7 +148,7 @@ module fetch_decoder_top_tb;
     endtask
 
     // ==========================================
-    // 8. VERIFICACAO AUTOMATICA DO DECODER
+    // 8. VERIFICAÇÃO AUTOMÁTICA DO DECODIFICADOR
     // ==========================================
 
     task check_control;
@@ -179,14 +179,14 @@ module fetch_decoder_top_tb;
     endtask
 
     // ==========================================
-    // 9. MONITORAMENTO DO HANDSHAKE
+    // 9. MONITORAMENTO DO ACEITE
     // ==========================================
 
     always @(posedge clk) begin
 
         if (!reset) begin
 
-            // Verifica o sinal de aceitacao
+            // Verifica o sinal de aceitação
             if (instruction_accept !==
                 (instr_valid & instr_ready)) begin
 
@@ -195,7 +195,7 @@ module fetch_decoder_top_tb;
 
             end
 
-            // Nenhum comando sem transferencia
+            // Nenhum comando sem transferência
             if (!(instr_valid && instr_ready)) begin
 
                 if ({load_en, compute_en, store_en}
@@ -208,7 +208,7 @@ module fetch_decoder_top_tb;
 
             end
 
-            // Instrucao aceita pelo Scheduler
+            // Instrução aceita pelo escalonador
             if (instr_valid && instr_ready) begin
 
                 if (received >= NUM_INSTR) begin
@@ -220,7 +220,7 @@ module fetch_decoder_top_tb;
 
                 else begin
 
-                    // Verifica a ordem das instrucoes
+                    // Verifica a ordem das instruções
                     if (instruction !== expected[received]) begin
 
                         errors = errors + 1;
@@ -243,7 +243,7 @@ module fetch_decoder_top_tb;
 
                     end
 
-                    // Verifica a operacao esperada
+                    // Verifica a operação esperada
                     case (received)
 
                         0: check_control(1, 0, 0, 0); // LOAD
@@ -254,9 +254,9 @@ module fetch_decoder_top_tb;
 
                         3: check_control(0, 0, 1, 0); // STORE
 
-                        4: check_control(0, 0, 0, 1); // Opcode invalido
+                        4: check_control(0, 0, 0, 1); // Opcode inválido
 
-                        5: check_control(0, 0, 0, 1); // Reservado invalido
+                        5: check_control(0, 0, 0, 1); // Reservado inválido
 
                     endcase
 
@@ -277,7 +277,7 @@ module fetch_decoder_top_tb;
     end
 
     // ==========================================
-    // 10. ESTIMULOS DA SIMULACAO
+    // 10. ESTÍMULOS DA SIMULAÇÃO
     // ==========================================
 
     initial begin
@@ -295,24 +295,24 @@ module fetch_decoder_top_tb;
         executions = 0;
         errors     = 0;
 
-        // Programa generico de teste
+        // Programa genérico de teste
         expected[0] = 16'h0201; // LOAD de entrada
         expected[1] = 16'h0105; // LOAD
         expected[2] = 16'h420A; // COMPUTE
         expected[3] = 16'h8107; // STORE
-        expected[4] = 16'h0F00; // Opcode invalido
-        expected[5] = 16'h120A; // Reservado invalido
+        expected[4] = 16'h0F00; // Opcode inválido
+        expected[5] = 16'h120A; // Reservado inválido
 
         // Libera o reset
         repeat (2) @(negedge clk);
         reset = 1'b0;
 
-        // Carrega as instrucoes na memoria
+        // Carrega as instruções na memória
         for (i = 0; i < NUM_INSTR; i = i + 1)
             write_instruction(i, expected[i]);
 
         // ======================================
-        // PRIMEIRA EXECUCAO
+        // PRIMEIRA EXECUÇÃO
         // ======================================
 
         $display("INICIO DA PRIMEIRA EXECUCAO");
@@ -321,10 +321,10 @@ module fetch_decoder_top_tb;
 
         start_program;
 
-        // Aguarda duas instrucoes aceitas
+        // Aguarda duas instruções aceitas
         wait (received == 2);
 
-        // Pausa o Scheduler
+        // Pausa o escalonador
         @(negedge clk);
         instr_ready = 1'b0;
 
@@ -333,7 +333,7 @@ module fetch_decoder_top_tb;
 
         $display("SCHEDULER PAUSADO");
 
-        // Verifica estabilidade durante tres ciclos
+        // Verifica estabilidade durante três ciclos
         repeat (3) begin
 
             @(negedge clk);
@@ -355,7 +355,7 @@ module fetch_decoder_top_tb;
 
         end
 
-        // Libera o Scheduler
+        // Libera o escalonador
         instr_ready = 1'b1;
 
         $display("SCHEDULER LIBERADO");
@@ -389,7 +389,7 @@ module fetch_decoder_top_tb;
         end
 
         // ======================================
-        // SEGUNDA EXECUCAO - SEM RESET
+        // SEGUNDA EXECUÇÃO - SEM RESET
         // ======================================
 
         received = 0;
@@ -416,7 +416,7 @@ module fetch_decoder_top_tb;
         $display("FIM DA SEGUNDA EXECUCAO");
 
         // ======================================
-        // CANCELAMENTO COM INSTRUCAO PENDENTE
+        // CANCELAMENTO COM INSTRUÇÃO PENDENTE
         // ======================================
 
         received = 0;
@@ -464,7 +464,7 @@ module fetch_decoder_top_tb;
     end
 
     // ==========================================
-    // 11. TIMEOUT DE SEGURANCA
+    // 11. LIMITE DE ESPERA DE SEGURANÇA
     // ==========================================
 
     initial begin

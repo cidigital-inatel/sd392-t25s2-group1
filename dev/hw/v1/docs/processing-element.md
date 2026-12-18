@@ -1,8 +1,11 @@
 # Processing element v1
 
-Este bloco é um MAC escalar parametrizável em Verilog para uma futura unidade
-de cálculo. Ele não implementa uma camada completa, o controle da NPU nem a
-integração com AXI ou memória.
+O elemento de processamento (PE) é um acumulador de produtos com sinal.
+O [tile 4 × 4](../rtl/npu_tile_axis.v) instancia 16 PEs e o
+[GEMM16](../rtl/npu_gemm16.v) instancia 256. Na variante que contém ambos,
+o [sistema AXI](../rtl/npu_system_axi.v) seleciona um motor por pacote. Os
+dois arranjos compartilham o mesmo módulo Verilog. Cada motor controla a
+limpeza dos acumuladores e o instante de leitura da soma final.
 
 ## Arquivos na v1
 
@@ -93,9 +96,11 @@ esse ensaio, mas não fornece localização, padrão elétrico ou atrasos de I/O
 placa. Por isso, os DRCs `UCIO-1` e `NSTD-1` são esperados no benchmark, que
 não deve ser usado para gerar um bitstream de placa.
 
-Utilização e setup/hold desse benchmark não representam o sistema completo:
-antes de concluir sobre a frequência da NPU, é necessário analisar novamente o
-design integrado pós-roteamento, seus clocks, I/O, CDC e caminhos sem restrição.
-O DSP inferido no PE padrão não usa registrador de pipeline do multiplicador
-(`MREG=0`); o Vivado aponta `DPOP-4`. Um pipeline adicional exige especificar e
-testar a latência e o tratamento de `clear`/dados pendentes antes da integração.
+Para avaliar a frequência da NPU, consulte os [relatórios do sistema
+com câmera e GEMM16](../releases/camera_gemm/reports/). A implementação
+roteada usa 274 DSPs, incluindo o tile original e o motor adicional. A
+100 MHz, o pior slack de setup é +3,777 ns e o de hold é +0,011 ns.
+Os avisos DPOP-4 indicam a ausência de registro no multiplicador do DSP.
+Se um novo estágio for acrescentado, ajuste o alinhamento de valid, o
+esvaziamento do pipeline e o tratamento de clear nos dois motores. Repita os
+testes do PE e do sistema antes de avaliar uma frequência mais alta.

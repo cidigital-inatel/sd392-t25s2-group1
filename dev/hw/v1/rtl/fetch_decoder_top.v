@@ -14,17 +14,17 @@ module fetch_decoder_top #(
     input wire start,
     input wire abort,
 
-    // Carregamento da memoria
+    // Carregamento da memória
     input wire mem_we,
     input wire [ADDR_WIDTH-1:0] mem_addr,
     input wire [15:0] mem_wdata,
     input wire [ADDR_WIDTH:0] program_length,
 
-    // Handshake com o Scheduler
+    // Aceite da instrução pelo escalonador
     input wire instr_ready,
 
     // ==========================================
-    // 2. SAIDAS DO INSTRUCTION FETCH
+    // 2. SAÍDAS DA BUSCA DE INSTRUÇÕES
     // ==========================================
 
     output wire [15:0] instruction,
@@ -34,7 +34,7 @@ module fetch_decoder_top #(
     output wire done,
 
     // ==========================================
-    // 3. SAIDAS DO INSTRUCTION DECODER
+    // 3. SAÍDAS DO DECODIFICADOR
     // ==========================================
 
     output wire [1:0] unit_id,
@@ -60,7 +60,7 @@ module fetch_decoder_top #(
     wire invalid_dec;
 
     // ==========================================
-    // 5. INSTANCIA DO INSTRUCTION FETCH
+    // 5. INSTÂNCIA DO MÓDULO DE BUSCA
     // ==========================================
 
     instruction_fetch #(
@@ -87,7 +87,7 @@ module fetch_decoder_top #(
     );
 
     // ==========================================
-    // 6. INSTANCIA DO INSTRUCTION DECODER
+    // 6. INSTÂNCIA DO DECODIFICADOR
     // ==========================================
 
     instruction_decoder decoder_inst (
@@ -106,17 +106,17 @@ module fetch_decoder_top #(
     );
 
     // ==========================================
-    // 7. CONTROLE DO HANDSHAKE
+    // 7. ACEITE DA INSTRUÇÃO
     // ==========================================
 
     assign instruction_accept = instr_valid & instr_ready;
 
-    // Comandos habilitados durante a transferencia
+    // Comandos habilitados durante a transferência
     assign load_en    = instruction_accept & load_dec;
     assign compute_en = instruction_accept & compute_dec;
     assign store_en   = instruction_accept & store_dec;
 
-    // Indica uma instrucao invalida disponivel
+    // Indica uma instrução inválida disponível
     assign invalid_instr = instr_valid & invalid_dec;
 
 endmodule

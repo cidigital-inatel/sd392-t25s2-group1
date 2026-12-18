@@ -5,21 +5,26 @@ Barbosa Silva. A v0 registra o piloto com a CNN MNIST e a aplicação web. A v1
 usa o mesmo modelo de placa para construir um acelerador programável e medir,
 por etapas, cálculo, transferências e inferência completa.
 
+Para o detector de PCB, use o [XSA com câmera e GEMM16](releases/camera_gemm/zcu102_npu_v1_camera_gemm.xsa)
+e o [roteiro da bancada](../../../doc/zcu102-yolo-camera.md). As medições
+da versão original abaixo pertencem ao tile 4 × 4.
+
 ## Integração PS/PL
 
 O controle AXI4-Lite permite
 carregar instruções. O fetch/decoder entrega as instruções ao scheduler,
-que aciona o tile. O Linux configura o DMA e fornece os buffers na DDR.
+que seleciona o motor de cálculo. O Linux configura o DMA e fornece os
+buffers na DDR. A figura da seção seguinte descreve a versão original.
 [Revisão dos PRs](revisao-branches.md).
 
-## Estado verificado em 06/12/2026
+## Estado verificado
 
 O XSim passou nos sete testbenches individuais dos blocos de controle e fluxo,
 no tile, no sistema integrado e no teste de convolução com dados da v0.
 A simulação integrada verifica os 16 resultados para `K=1`, `13` e `4096`,
 além de bloquear a saída no `TLAST`, repetir erros e reiniciar após timeout.
-Os testes de software no host passaram com o ioctl simulado. A compilação
-PetaLinux do driver e a execução com DMA na placa ainda estão pendentes.
+Os testes de software no host passaram com o ioctl simulado. A equipe compilou a imagem PetaLinux e confirmou na placa o ID, a versão e as
+60 transferências bem-sucedidas com o DMA. Veja o [registro da bancada](../../sw/v1/README.md#resultado-na-bancada).
 
 O Vivado 2024.2 concluiu síntese, roteamento e geração do bitstream para o
 sistema com 16 PEs. O [XSA da entrega](releases/zcu102_npu_v1.xsa) passou na
@@ -31,9 +36,9 @@ e 16 DSPs. A versão anterior do tile usava 32 DSPs no mesmo dispositivo.
 O `check_timing` não apontou clocks ou endpoints internos sem restrição. O DRC
 registrou 21 avisos e nenhum erro: 16 sobre o pipeline do multiplicador nos
 DSPs, quatro sobre possíveis colisões nas memórias internas do AXI DMA e um
-sobre redes sem cargas roteáveis. As colisões e o funcionamento real do DMA
-ainda precisam ser verificados na integração e na placa; a simulação do
-`npu_system_axi` não simula os IPs do PS ou do AXI DMA.
+sobre redes sem cargas roteáveis. O teste na placa exercitou o DMA com três tamanhos de tile. Os avisos de
+colisão das BRAMs do IP seguem registrados nos relatórios. A simulação do
+`npu_system_axi` exercita as interfaces AXI do RTL.
 
 A entrega inclui os [relatórios pós-roteamento](releases/reports/), incluindo
 `check_timing` e interação de clocks, e os [checksums](releases/SHA256SUMS).
@@ -99,10 +104,10 @@ quantização, operadores na CPU e custo de captura e pós-processamento.
 | Status | `0` sucesso, `1` máscara inválida, `2` K excedido. Em erro, o bloco drena a entrada até `TLAST` e devolve status seguido de 16 zeros. |
 | Reset | Síncrono, ativo em nível baixo. Um reset antes do fim descarta o pacote em andamento. |
 
-Para matrizes maiores, o futuro runtime terá de percorrer blocos de A, B e
-C, preencher bordas e agregar as somas parciais de K. O protótipo opera com
-INT8 simétrico e acumulação crua. Escalas, zero points, bias, requantização e
-ativação fazem parte do fluxo de operadores a integrar.
+Para matrizes maiores, o [executor da V1](../../sw/v1/yolo/gemm_runtime.py)
+usa a variante GEMM16, divide as dimensões M e N e preenche as bordas com
+zeros. A implementação rejeita K maior que 4096. O ARM aplica as escalas
+de ativação e de peso, soma o bias e executa as ativações.
 
 ## Simular e gerar o XSA
 
@@ -178,26 +183,66 @@ O fluxo sem `--integrated` recria a bancada do tile em `build/vivado/npu_tile.xp
 Use `npu_v1.xpr` para inspecionar a integração e registre mudanças do
 Block Design no Tcl para que a equipe possa recriar o projeto.
 
-## Evolução para detecção por câmera
+## Câmera e GEMM16
 
-1. Dar boot na ZCU102 e validar o programa matricial com o DMA, comparando
-   as 16 saídas com a referência em software. Registrar latência e erros.
-2. Reduzir movimentação de dados com buffers de blocos de ativação e pesos em
-   BRAM, leitura em bursts e reutilização de pesos. Depois medir o ganho
-   de buffers duplos e de executar transferência e cálculo em paralelo.
-3. Mapear convoluções e multiplicações com um grafo ONNX pequeno para o tile
-   e executar os operadores ainda sem unidade dedicada na CPU. Registrar
-   quais operadores rodaram em cada lugar e o custo das cópias.
-4. Com o pipeline de câmera medido, escalar o arranjo de MACs e avaliar
-   largura dos fluxos, interfaces de memória, utilização de DSP/BRAM,
-   frequência roteada e latência p50/p95. Uma matriz maior só ajuda quando
-   o caminho DDR consegue alimentá-la.
+A versão `0x00010001` mantém o tile 4 × 4 e acrescenta o
+[GEMM16](docs/gemm16.md) e a [OV7670](../camera/README.md).
+O PS envia uma instrução por pacote e programa os canais DMA. As unidades
+LOAD e STORE dos testes isolados do escalonador são modelos de simulação.
 
-O primeiro alvo por câmera é um detector leve, com operadores candidatos
-na PL e medição de FPS, latência de ponta a ponta e qualidade. Segmentar
-imagens ou avaliar um VLM exige mapear novos operadores e medir memória,
-custo das cópias e desempenho do modelo escolhido.
-[Critérios para a aplicação](../../application/v1/README.md).
+```mermaid
+flowchart LR
+    Cam["OV7670"] -->|DVP| Cap["Captura RGB565 e FIFO"]
+    Cap -->|S2MM| CDMA["DMA da câmera"]
+    CDMA --> DDR["DDR do PS"]
+    ARM["ARM e executor do grafo"] <-->|Tensores| DDR
+    ARM -->|AXI4-Lite| Ctrl["Controle e escalonador"]
+    Ctrl -->|0x4100| Tile["Tile 4 × 4"]
+    Ctrl -->|0x4101| G["GEMM16"]
+    DDR <-->|HP0| DMA["DMA da NPU"]
+    DMA <-->|AXI4-Stream| Mux["Seleção do motor"]
+    Mux <--> Tile
+    Mux <--> G
+```
+
+| Base | Bloco | Função na variante com câmera |
+| --- | --- | --- |
+| `0xA0000000` | `axi_dma_0` | Entrada de 64 bits e resposta de 32 bits da NPU |
+| `0xA0010000` | `npu_reset_gpio` | Reinicialização do caminho de cálculo |
+| `0xA0020000` | `npu_system_0` | [Programa, versão, estado e erros](docs/npu-control.md) |
+| `0xA0030000` | `camera_dma` | Quadro VGA de 614.400 bytes para a DDR |
+| `0xA0040000` | `camera_gpio` | Armar, cancelar e acompanhar a captura |
+
+Cada região ocupa 64 KiB. O pico aritmético do GEMM16 é 25,6 GMAC/s
+durante o cálculo a 100 MHz. A taxa efetiva depende do transporte dos
+painéis, das respostas INT32 e das etapas no PS. O tile e o GEMM16 se
+alternam, de modo que seus picos não se somam.
+
+### Reproduzir a variante com câmera
+
+Use o Vivado 2024.2 na raiz do repositório. O primeiro comando verifica a integridade da entrega atual.
+Os demais reproduzem o projeto e atualizam **somente** a entrega da variante.
+
+```bash
+python3 dev/hw/v1/scripts/release_gemm.py
+vivado -mode batch -source dev/hw/v1/scripts/build_zcu102.tcl -tclargs --integrated --camera --gemm
+python3 dev/hw/v1/scripts/release_gemm.py --from-build
+```
+
+A 100 MHz, a implementação usa 11.982 LUTs, 19.010 FFs, 64 BRAMs e 274 DSPs.
+Os [relatórios roteados](releases/camera_gemm/reports/) registram WNS +3,777 ns,
+WHS +0,011 ns e WPWS +3,500 ns. Há 285 avisos de DRC, concentrados nos
+registradores de pipeline de DSP, e nenhum erro de DRC. Confira os
+[avisos de reset e interface de câmera](../camera/README.md#verificações-do-primeiro-boot)
+e os [testes do detector](../../sw/v1/yolo/README.md).
+
+O fluxo `--integrated --camera --gemm` escreve em
+`dev/hw/v1/build/integration_camera_gemm/` e a publicação verifica o
+bitstream, a descrição HWH, a configuração dos DMAs, os endereços, a pinagem,
+o roteamento e os tempos. O teste do XSA confirma a integridade dos arquivos.
+A validação de hardware exige o [ensaio na ZCU102](../../../doc/zcu102-yolo-camera.md).
+O modo `--camera` sozinho, sem `--gemm`, mantém apenas o motor original
+quando combinado com `--integrated`.
 
 ## Fontes técnicas
 

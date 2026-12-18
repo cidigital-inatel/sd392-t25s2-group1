@@ -1,0 +1,13 @@
+&camera_dma {
+	/delete-property/ dma-coherent;
+	status = "okay";
+};
+
+&camera_gpio {
+	compatible = "cidigital,ov7670-frame";
+	/delete-property/ gpio-controller;
+	/delete-property/ #gpio-cells;
+	status = "okay";
+	dmas = <&camera_dma 1>;
+	dma-names = "rx";
+};

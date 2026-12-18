@@ -42,7 +42,7 @@ module tb_mover_packets_case #(
     assign done = sent == BEAT_COUNT && received == BEAT_COUNT &&
                   total_last_stalls == PACKET_COUNT * LAST_STALL_CYCLES;
 
-    // Dois pacotes de dois beats. Cada TLAST sofre dois ciclos de bloqueio.
+    // Dois pacotes de duas palavras. Cada TLAST sofre dois ciclos de bloqueio.
     dpu_data_mover #(.DATA_WIDTH(DATA_WIDTH)) mover (
         .aclk(clk), .aresetn(resetn),
         .s_axis_tdata(expected_data(sent)), .s_axis_tkeep(expected_keep(sent)),

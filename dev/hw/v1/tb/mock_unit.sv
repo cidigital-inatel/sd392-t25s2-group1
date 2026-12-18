@@ -1,8 +1,8 @@
 `timescale 1ns / 1ps
 // -----------------------------------------------------------------------------
-// mock_unit.sv  -  MODELO DE TESTE (somente simulacao, NAO e hardware do projeto)
+// Modelo de uma unidade de execução usado apenas em simulação.
 //
-// Finge ser uma unidade de execucao (PE, data mover...) com o contrato:
+// Protocolo entre o escalonador e a unidade simulada
 //   - ready = 1 quando livre
 //   - recebe start (pulso), trabalha cfg_latency+1 ciclos, devolve done (pulso)
 // cfg_mode:

@@ -46,5 +46,8 @@ append_once "$dt/files/system-user.dtsi" '/include/ "npu-tile.dtsi"'
 append_once "$dt/device-tree.bbappend" 'SRC_URI += "file://npu-tile.dtsi"'
 append_once "$kernel/linux-xlnx_%.bbappend" 'FILESEXTRAPATHS:prepend := "${THISDIR}/${PN}:"'
 append_once "$kernel/linux-xlnx_%.bbappend" 'SRC_URI += "file://npu-tile.cfg"'
-append_once "$meta/conf/petalinuxbsp.conf" 'IMAGE_INSTALL:append = " kernel-module-npu-tile-dma npu-v1-tools"'
+if [[ -f "$meta/conf/petalinuxbsp.conf" ]]; then
+    sed -i '/^IMAGE_INSTALL:append = " kernel-module-npu-tile-dma npu-v1-tools"$/d' "$meta/conf/petalinuxbsp.conf"
+fi
+append_once "$meta/conf/petalinuxbsp.conf" 'IMAGE_INSTALL:append = " npu-tile-dma npu-v1-tools"'
 echo "Integração instalada em $project. Compile com PetaLinux 2024.2."

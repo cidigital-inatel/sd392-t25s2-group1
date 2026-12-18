@@ -1,11 +1,17 @@
 # Vivado 2024.2. --integrated builds the v1 system. --prepare exports its handoff.
 set_param general.maxThreads 2
 set root [file normalize [file join [file dirname [info script]] ..]]
-if {$argv ni {{} {--prepare} {--integrated} {--integrated --prepare} {--prepare --integrated}}} {
-    error "Usage: build_zcu102.tcl ?--integrated? ?--prepare?"
+foreach arg $argv {
+    if {$arg ni {--prepare --integrated --camera --gemm}} {
+        error "Usage: build_zcu102.tcl ?--integrated? ?--prepare? ?--camera? ?--gemm?"
+    }
 }
 set integrated [expr {"--integrated" in $argv}]
 set prepare [expr {"--prepare" in $argv}]
+set camera [expr {"--camera" in $argv}]
+if {$camera && !$integrated} { error "--camera requires --integrated" }
+set gemm [expr {"--gemm" in $argv}]
+if {$gemm && !$integrated} { error "--gemm requires --integrated" }
 set output [file join $root build]
 set project npu_tile
 set artifact zcu102_npu_tile
@@ -24,6 +30,17 @@ if {$integrated} {
         dispatch.v sched_disp.v instruction_fetch.v instruction_decoder.v
         fetch_decoder_top.v npu_ctrl.v dpu_data_mover.v processing_element.v npu_tile_axis.v npu_system_axi.v
     }
+}
+if {$camera} {
+    set output [file join $root build integration_camera]
+    set project npu_v1_camera
+    set artifact zcu102_npu_v1_camera
+}
+if {$gemm} {
+    lappend rtl_files npu_gemm16.v
+    append output _gemm
+    append project _gemm
+    append artifact _gemm
 }
 set reports [file join $output reports]
 set xsa [file join $output ${artifact}.xsa]
@@ -54,6 +71,7 @@ set_property -dict [list CONFIG.c_include_sg {0} CONFIG.c_sg_length_width {16} \
     CONFIG.c_sg_include_stscntrl_strm {0} CONFIG.c_addr_width {32} \
     CONFIG.c_m_axi_mm2s_data_width {64} CONFIG.c_m_axi_s2mm_data_width {64} \
     CONFIG.c_m_axis_mm2s_tdata_width {64} CONFIG.c_s_axis_s2mm_tdata_width {32}] $dma
+if {$gemm} { set_property CONFIG.c_sg_length_width {20} $dma }
 set lite [create_bd_cell -type ip -vlnv xilinx.com:ip:smartconnect:1.0 control_interconnect]
 set_property -dict [list CONFIG.NUM_SI {1} CONFIG.NUM_MI $control_ports] $lite
 set data [create_bd_cell -type ip -vlnv xilinx.com:ip:smartconnect:1.0 memory_interconnect]
@@ -65,6 +83,7 @@ set tile_reset [create_bd_cell -type ip -vlnv xilinx.com:ip:util_vector_logic:2.
 set_property -dict [list CONFIG.C_SIZE {1} CONFIG.C_OPERATION {and}] $tile_reset
 create_bd_cell -type ip -vlnv xilinx.com:ip:proc_sys_reset:5.0 reset_pl
 create_bd_cell -type module -reference $top_module $core
+if {$gemm} { set_property CONFIG.ENABLE_GEMM {1} [get_bd_cells $core] }
 
 set locked [create_bd_cell -type ip -vlnv xilinx.com:ip:xlconstant:1.1 clock_locked]
 set_property CONFIG.CONST_VAL {1} $locked
@@ -114,6 +133,10 @@ if {$integrated} {
     if {[llength $npu_regs] != 1} { error "Expected one AXI-Lite address segment on $core/S_AXI" }
     assign_bd_address -target_address_space $ps_data -offset 0xA0020000 -range 64K $npu_regs
 }
+if {$camera} {
+    source [file join $root .. camera add_camera.tcl]
+    add_ov7670_camera zynq_ultra_ps_e_0 reset_pl/peripheral_aresetn control_interconnect memory_interconnect
+}
 assign_bd_address
 validate_bd_design -force
 if {[get_property CONFIG.C_EXT_RESET_HIGH [get_bd_cells reset_pl]] ne "0"} {
@@ -122,6 +145,7 @@ if {[get_property CONFIG.C_EXT_RESET_HIGH [get_bd_cells reset_pl]] ne "0"} {
 save_bd_design
 
 set bd [get_files npu_system.bd]
+if {$camera || $gemm} { set_property SYNTH_CHECKPOINT_MODE None $bd }
 generate_target all $bd
 add_files -norecurse [make_wrapper -files $bd -top]
 set_property top npu_system_wrapper [get_filesets sources_1]
@@ -170,10 +194,22 @@ foreach check {no_clock unconstrained_internal_endpoints no_input_delay no_outpu
     if {![regexp $pattern $timing_checks unused count]} {
         error "Timing check '$check' was not found in $timing_check_file"
     }
-    if {$count != 0} { error "Timing check '$check' reported $count issue(s)" }
+    if {$camera && $check in {no_input_delay no_output_delay}} {
+        # Camera pin timing is asynchronous to aclk, as documented in the camera XDC.
+        # This variant has no other exposed PL signals.
+        set limit [expr {$check eq "no_input_delay" ? 13 : 5}]
+    } else {
+        set limit 0
+    }
+    if {$count > $limit} { error "Timing check '$check' reported $count issue(s)" }
 }
 report_clock_interaction -file [file join $reports clock_interaction_routed.rpt]
 report_drc -file [file join $reports drc_routed.rpt]
+report_route_status -file [file join $reports route_status_routed.rpt]
+if {$camera} {
+    report_io -file [file join $reports io_routed.rpt]
+    report_cdc -details -file [file join $reports cdc_routed.rpt]
+}
 if {[llength [get_cells -hierarchical -quiet -filter {IS_BLACKBOX == 1}]]} { error "Unresolved black boxes" }
 if {[llength [get_drc_violations -quiet -filter {SEVERITY == Error}]]} { error "Routed design has DRC errors" }
 foreach type {max min} {

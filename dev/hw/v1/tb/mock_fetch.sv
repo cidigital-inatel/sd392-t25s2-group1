@@ -1,18 +1,15 @@
 `timescale 1ns / 1ps
 // -----------------------------------------------------------------------------
-// mock_fetch.sv  -  MODELO DE TESTE do fetch/decoder (somente simulacao)
+// Modelo de simulação da busca de instruções.
 //
-// Guarda um "programa" (prog[]) e entrega uma instrucao por vez pelo
-// handshake valid/ready:
-//   - instr_valid = 1 quando tem instrucao disponivel;
-//   - a instrucao e transferida no ciclo em que instr_valid e instr_ready
-//     estao em 1 juntos; ai passa para a proxima;
-//   - enquanto nao for aceita, a instrucao fica parada (regra do handshake).
-// restart  : volta para a instrucao 0 no inicio aceito pelo scheduler
-// abort    : descarta a instrucao pendente e suspende a entrega
-// cfg_gap  : ciclos de pausa (instr_valid = 0) apos cada instrucao aceita
-// cfg_stall: 1 = nunca entrega nada (para testar o timeout de instrucao)
-// O testbench escreve o programa diretamente em fetch0.prog[i].
+// O vetor prog armazena o programa de teste. Apenas uma instrução pode ficar
+// pendente por vez. O modelo avança no ciclo em que instr_valid e instr_ready
+// estão ativos ao mesmo tempo. Até lá, mantém a instrução estável.
+// restart reinicia a busca na posição zero quando o escalonador aceita o programa.
+// abort descarta a instrução pendente e suspende a entrega.
+// cfg_gap determina a pausa após cada instrução aceita.
+// cfg_stall bloqueia a entrega para testar o limite de espera.
+// O banco de testes escreve o programa diretamente em fetch0.prog[i].
 // -----------------------------------------------------------------------------
 module mock_fetch (
     input  wire        clk,
@@ -26,10 +23,10 @@ module mock_fetch (
     input  wire        cfg_stall
 );
     reg [15:0] prog [0:255];
-    reg [7:0]  ptr;       // proxima instrucao a entregar
+    reg [7:0]  ptr;       // próxima instrução a entregar
     reg [7:0]  gap_cnt;   // pausa restante
     reg        active;
-    integer    accepted;  // quantas instrucoes foram aceitas desde o restart
+    integer    accepted;  // quantas instruções foram aceitas desde o restart
 
     assign instr_valid = active && !abort && !cfg_stall && (gap_cnt == 8'd0);
     assign instr_data  = prog[ptr];

@@ -7,22 +7,22 @@ module instruction_fetch #(
     input wire clk,
     input wire reset,
     input wire start,
-    // Cancela a execucao na borda do clock e preserva a memoria.
-    // O proximo start pode ser enviado depois de abort = 0 e busy = 0.
+    // Cancela a execução na borda do clock e preserva a memória.
+    // O próximo start pode ser enviado depois de abort = 0 e busy = 0.
     input wire abort,
 
-    // Carregamento da memoria pelo software
+    // Carregamento da memória pelo software
     input wire mem_we,
     input wire [ADDR_WIDTH-1:0] mem_addr,
     input wire [15:0] mem_wdata,
 
-    // Quantidade de instrucoes do programa
+    // Quantidade de instruções do programa
     input wire [ADDR_WIDTH:0] program_length,
 
-    // Handshake com o Scheduler
+    // Aceite da instrução pelo escalonador
     input wire instr_ready,
 
-    // Saidas do Fetch
+    // Saídas da busca
     output reg [15:0] instruction,
     output reg [ADDR_WIDTH:0] pc,
     output wire instr_valid,
@@ -30,7 +30,7 @@ module instruction_fetch #(
     output reg done
 );
 
-    // Memoria parametrizavel de instrucoes
+    // Memória parametrizável de instruções
     localparam MEM_DEPTH = 2**ADDR_WIDTH;
 
     reg [15:0] memory [0:MEM_DEPTH-1];
@@ -39,11 +39,11 @@ module instruction_fetch #(
     reg [ADDR_WIDTH:0] active_length;
     reg pending_valid;
 
-    // A instrucao pendente deixa de participar do handshake durante abort.
+    // O cancelamento impede a transferência da instrução pendente.
     assign instr_valid = pending_valid && !abort;
 
     // ==========================================
-    // 1. CARREGAMENTO DA MEMORIA
+    // 1. CARREGAMENTO DA MEMÓRIA
     // ==========================================
 
     always @(posedge clk) begin
@@ -52,7 +52,7 @@ module instruction_fetch #(
     end
 
     // ==========================================
-    // 2. CONTROLE DA BUSCA DE INSTRUCOES
+    // 2. CONTROLE DA BUSCA DE INSTRUÇÕES
     // ==========================================
 
     always @(posedge clk or posedge reset) begin
@@ -79,7 +79,7 @@ module instruction_fetch #(
                 active_length <= 0;
             end
 
-            // Inicio de uma nova execucao
+            // Início de uma nova execução
             else if (!busy) begin
 
                 if (start && !mem_we &&
@@ -97,8 +97,8 @@ module instruction_fetch #(
             // Programa em andamento
             else begin
 
-                // Busca somente quando a saida esta livre
-                // ou quando a instrucao atual foi aceita
+                // Busca somente quando a saída está livre
+                // ou quando a instrução atual foi aceita
                 if (!pending_valid || instr_ready) begin
 
                     if (pc < active_length) begin
@@ -119,7 +119,7 @@ module instruction_fetch #(
                     end
                 end
 
-                // Mantem a instrucao e o PC enquanto o scheduler estiver pausado.
+                // Mantém a instrução e o PC até o aceite pelo escalonador.
 
             end
         end
